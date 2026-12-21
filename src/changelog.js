@@ -7,6 +7,17 @@
 
 export const releases = [
   {
+    version: '0.10.0',
+    date: '2026-12-21',
+    title: 'Smaller tours for your website',
+    notes: [
+      'Compress and export makes a smaller copy of your tour to put online. Choose Standard or High, and see how much space you save before you export.',
+      'Export tour is now called Back up. It exports the tour at full quality, exactly as before, and its file name ends in -backup.',
+      'The photos in the editor are never reduced. If you import a compressed tour later, Showround tells you it is the smaller copy.',
+      'Videos are included as they are for now. Only photos are made smaller.',
+    ],
+  },
+  {
     version: '0.9.0',
     date: '2026-12-21',
     title: 'Your tour saves itself',

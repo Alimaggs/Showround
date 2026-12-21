@@ -122,6 +122,22 @@ const fixtures = [
     },
   },
   {
+    // Showround 0.10.0: Compress and export marks the tour as reduced copies.
+    name: 'v2-compressed',
+    expect: { version: 2, kinds: ['photo'], theme: DEFAULT_THEME, entryView: null },
+    media: { 'media/lounge.jpg': photo },
+    manifest: {
+      version: 2,
+      name: 'Compressed',
+      entrySceneId: 's-lounge',
+      compressed: { maxWidth: 4096, quality: 0.82 },
+      scenes: [{ id: 's-lounge', kind: 'photo', name: 'lounge', fileName: 'lounge.jpg', src: './media/lounge.jpg', duration: 0, hotspots: [] }],
+    },
+    extra(tour, check) {
+      check(JSON.stringify(tour.compressed) === JSON.stringify({ maxWidth: 4096, quality: 0.82 }), `compressed ${JSON.stringify(tour.compressed)}`)
+    },
+  },
+  {
     // Views that are malformed or out of range should be cleaned up or
     // dropped, never passed through to the viewer.
     name: 'v2-bad-views',
@@ -189,6 +205,7 @@ async function checkTour(label, bytes, expect, extra) {
       if (hotspot.icon) check(hotspot.icon in pinIcons, `${hotspot.id} icon "${hotspot.icon}" exists`)
     }
   }
+  if (!label.includes('compressed')) check(tour.compressed === null, 'a tour without the marker is not treated as compressed')
   if (extra) extra(tour, check)
   if (expect.entryView === null) {
     const stray = tour.scenes.flatMap((scene) => scene.hotspots).filter((h) => h.targetView && label.startsWith('v1'))

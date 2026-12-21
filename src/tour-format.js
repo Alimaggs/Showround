@@ -15,6 +15,9 @@
 //                entryView    direction the first scene opens facing (0.6.0)
 //                targetView   on a hotspot, direction the scene it links to
 //                             opens facing (0.6.0)
+//                compressed   present when the photos are reduced copies made
+//                             by Compress and export, with the width limit
+//                             and JPEG quality used (0.10.0)
 //
 // The rule for changes: add optional fields whose absence reproduces the old
 // behaviour. Never rename, remove or change the meaning of an existing field.
@@ -48,6 +51,18 @@ export function viewFrom(value) {
   return {
     yaw: Math.round((wrapped === -180 ? 180 : wrapped) * 10) / 10,
     pitch: Math.round(Math.max(-85, Math.min(85, pitch)) * 10) / 10,
+  }
+}
+
+// Says the tour's photos are reduced copies, not what the author added. Only
+// its presence matters to the editor; the numbers are kept for reference.
+export function compressedFrom(value) {
+  const maxWidth = Number(value?.maxWidth)
+  const quality = Number(value?.quality)
+  if (!value || typeof value !== 'object') return null
+  return {
+    ...(Number.isFinite(maxWidth) && maxWidth > 0 ? { maxWidth } : {}),
+    ...(Number.isFinite(quality) && quality > 0 ? { quality } : {}),
   }
 }
 
@@ -102,6 +117,7 @@ export async function parseTourZip(zip) {
     name: manifest.name,
     entrySceneId: manifest.entrySceneId,
     entryView: viewFrom(manifest.entryView),
+    compressed: compressedFrom(manifest.compressed),
     theme: themeFrom({
       hotspot: manifest.theme?.hotspot?.background,
       info: manifest.theme?.info?.background,

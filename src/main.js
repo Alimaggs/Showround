@@ -5,8 +5,9 @@ import threeCoreSource from '../node_modules/three/build/three.core.min.js?raw'
 import { embedHtml, exportReadme, playerHtml, playerScript, playerStyles } from './export-player.js'
 import { defaultHotspotIcon, defaultInfoIcon, pinIcons, pinIconSvg } from './pin-icons.js'
 import { defaultTheme, inkFor, normalizeHex, pinStyle, presetColors, themeFrom } from './pin-colors.js'
-import { parseTourZip, viewFrom } from './tour-format.js'
+import { compressedFrom, parseTourZip, viewFrom } from './tour-format.js'
 import { deleteMedia, loadProject, putMedia, saveProject } from './project-store.js'
+import { compressPhoto, exportSizes, formatBytes, jpegNameFor } from './compress-photo.js'
 import { currentRelease, releases } from './changelog.js'
 import chaosCreatedLogo from './assets/chaos-created-logo.png'
 import './style.css'
@@ -19,6 +20,7 @@ const icons = {
   hotspot: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>',
   export: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg>',
   embed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.6 4.5l-3.2 15"/></svg>',
+  shrink: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l6 6m0-5v5H5M20 20l-6-6m0 5v-5h5"/></svg>',
   import: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V8m0 0 5 5m-5-5-5 5M5 4h14"/></svg>',
   compass: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg>',
   settings: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h9M19 18h1"/><circle cx="16" cy="6" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="16" cy="18" r="2.2"/></svg>',
@@ -48,6 +50,10 @@ const state = {
   // Set while the author is turning the viewer to choose a direction.
   pickingView: null,
   renamingSceneId: null,
+  // Set when the tour was opened from a compressed export, so its photos are
+  // reduced copies rather than the originals. Null otherwise.
+  compressed: null,
+  exportSize: 'standard',
   pendingImport: null,
   renderer: null,
 }
@@ -74,7 +80,8 @@ document.querySelector('#app').innerHTML = `
       <button class="button secondary" id="preview-tour">Preview</button>
       <button class="button secondary" id="embed-tour">${icons.embed} Embed</button>
       <button class="button secondary" id="import-tour">${icons.import} Import</button>
-      <button class="button primary" id="export-tour">${icons.export} Export tour</button>
+      <button class="button secondary" id="backup-tour" title="Export the tour at full quality, to keep or to carry on editing later">${icons.export} Back up</button>
+      <button class="button primary" id="compress-tour" title="Export a smaller copy of the tour for your website">${icons.shrink} Compress and export</button>
       <button class="icon-button whats-new-button" id="whats-new" aria-label="What's new in Showround">${icons.megaphone}</button>
       <button class="icon-button" id="tour-settings" aria-label="Tour settings">${icons.settings}</button>
     </div>
@@ -282,6 +289,28 @@ document.querySelector('#app').innerHTML = `
       </div>
       <div class="dialog-actions">
         <button class="button primary" value="default">Done</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="compress-dialog">
+    <form method="dialog">
+      <div class="dialog-icon">${icons.shrink}</div>
+      <h2>Compress and export</h2>
+      <p>Exports a smaller copy of the tour for your website. The photos in the editor stay at full quality.</p>
+      <span class="pin-field-title">Photo size</span>
+      <div class="size-choices" id="size-choices">
+        <button class="size-choice" type="button" data-size="standard"><strong>Standard</strong><small>4096 pixels wide. Right for phones and most websites.</small></button>
+        <button class="size-choice" type="button" data-size="high"><strong>High</strong><small>6144 pixels wide. Sharper on large screens.</small></button>
+      </div>
+      <dl class="size-summary" aria-live="polite">
+        <div><dt>Full quality</dt><dd id="size-full"></dd></div>
+        <div><dt>Compressed</dt><dd id="size-compressed"></dd></div>
+      </dl>
+      <p class="dialog-note" id="compress-video-note" hidden></p>
+      <p class="dialog-note" id="compress-source-note" hidden>This tour was opened from a compressed export, so its photos have already been reduced once.</p>
+      <div class="dialog-actions">
+        <button class="button secondary" value="cancel">Cancel</button>
+        <button class="button primary" id="confirm-compress" value="default">Export</button>
       </div>
     </form>
   </dialog>
@@ -813,6 +842,7 @@ function startNewTour() {
   state.entrySceneId = null
   state.entryView = null
   state.renamingSceneId = null
+  state.compressed = null
   $('#project-name').value = state.projectName
   $('#settings-dialog').close()
   showEmptyStage()
@@ -1546,6 +1576,7 @@ async function applyImportedTour(file) {
     state.theme = tour.theme
     state.entrySceneId = tour.entrySceneId || null
     state.entryView = tour.entryView
+    state.compressed = tour.compressed
     $('#project-name').value = state.projectName
 
     for (const scene of state.scenes) {
@@ -1557,7 +1588,7 @@ async function applyImportedTour(file) {
     const entry = state.scenes.find((scene) => scene.id === tour.entrySceneId) || state.scenes[0]
     renderScenes()
     selectScene(entry.id)
-    notify(`Opened ${state.projectName}`)
+    notify(tour.compressed ? `Opened ${state.projectName}. This is a compressed copy, not the original photos.` : `Opened ${state.projectName}`)
   } catch (error) {
     notify(error.friendly ? error.message : 'That file is not a Showround tour export')
   } finally {
@@ -1577,69 +1608,129 @@ function requestImport(file) {
   $('#replace-dialog').showModal()
 }
 
-async function exportTour() {
+// Both exports are the same kind of zip and both can be published or imported
+// again. A backup carries the media exactly as it was added. A compressed
+// export carries smaller copies of the photos, at the size chosen.
+async function exportTour(size = null) {
   if (!state.scenes.length) {
     notify('Add scenes before exporting')
     return
   }
 
-  const button = $('#export-tour')
-  button.disabled = true
-  button.textContent = 'Building tour…'
-  const zip = new JSZip()
-  const usedNames = new Set()
-  const exportedScenes = state.scenes.map(({ id, kind, name, fileName, file, duration, hotspots }) => {
-    const safeName = fileName.replace(/[^a-zA-Z0-9._-]+/g, '-')
-    let exportName = safeName
-    let suffix = 2
-    while (usedNames.has(exportName.toLowerCase())) {
-      const dot = safeName.lastIndexOf('.')
-      exportName = dot > 0 ? `${safeName.slice(0, dot)}-${suffix}${safeName.slice(dot)}` : `${safeName}-${suffix}`
-      suffix += 1
-    }
-    usedNames.add(exportName.toLowerCase())
-    zip.file(`media/${exportName}`, file)
-    return { id, kind: kind || 'video', name, fileName, src: `./media/${exportName}`, duration, hotspots }
-  })
-
-  // Ink is resolved here rather than in the player, so a published tour does
-  // not have to carry the contrast maths just to draw two discs.
-  const manifest = {
-    version: 2,
-    name: state.projectName,
-    theme: {
-      hotspot: { background: state.theme.hotspot, ink: inkFor(state.theme.hotspot) },
-      info: { background: state.theme.info, ink: inkFor(state.theme.info) },
-    },
-    entrySceneId: entrySceneId(),
-    ...(state.entryView ? { entryView: state.entryView } : {}),
-    scenes: exportedScenes,
-  }
-
-  const iconPaths = Object.fromEntries(Object.entries(pinIcons).map(([name, icon]) => [name, icon.path]))
-  zip.file('index.html', playerHtml)
-  zip.file('embed.html', embedHtml)
-  zip.file('styles.css', playerStyles)
-  zip.file('player.js', playerScript.replace('__PIN_ICONS__', JSON.stringify(iconPaths)))
-  zip.file('three.module.js', threeSource)
-  zip.file('three.core.min.js', threeCoreSource)
-  zip.file('tour.json', JSON.stringify(manifest, null, 2))
-  zip.file('README.txt', exportReadme)
+  const buttons = [$('#backup-tour'), $('#compress-tour')]
+  const busy = size ? buttons[1] : buttons[0]
+  const idleLabel = busy.innerHTML
+  buttons.forEach((button) => { button.disabled = true })
+  busy.textContent = size ? 'Compressing…' : 'Building backup…'
 
   try {
+    const zip = new JSZip()
+    const usedNames = new Set()
+    const exportedScenes = []
+    let reduced = false
+    for (const { id, kind, name, fileName, file, duration, hotspots } of state.scenes) {
+      const smaller = size && kind === 'photo' ? await compressPhoto(file, size) : null
+      if (smaller) reduced = true
+      const exportFileName = smaller ? jpegNameFor(fileName) : fileName
+      const safeName = exportFileName.replace(/[^a-zA-Z0-9._-]+/g, '-')
+      let exportName = safeName
+      let suffix = 2
+      while (usedNames.has(exportName.toLowerCase())) {
+        const dot = safeName.lastIndexOf('.')
+        exportName = dot > 0 ? `${safeName.slice(0, dot)}-${suffix}${safeName.slice(dot)}` : `${safeName}-${suffix}`
+        suffix += 1
+      }
+      usedNames.add(exportName.toLowerCase())
+      zip.file(`media/${exportName}`, smaller || file)
+      exportedScenes.push({ id, kind: kind || 'video', name, fileName: exportFileName, src: `./media/${exportName}`, duration, hotspots })
+    }
+
+    // A backup of a tour that was opened from a compressed export is still
+    // made of reduced photos, so the marker travels with it.
+    const compressed = reduced ? { maxWidth: size.maxWidth, quality: size.quality } : state.compressed
+
+    // Ink is resolved here rather than in the player, so a published tour does
+    // not have to carry the contrast maths just to draw two discs.
+    const manifest = {
+      version: 2,
+      name: state.projectName,
+      theme: {
+        hotspot: { background: state.theme.hotspot, ink: inkFor(state.theme.hotspot) },
+        info: { background: state.theme.info, ink: inkFor(state.theme.info) },
+      },
+      entrySceneId: entrySceneId(),
+      ...(state.entryView ? { entryView: state.entryView } : {}),
+      ...(compressed ? { compressed } : {}),
+      scenes: exportedScenes,
+    }
+
+    const iconPaths = Object.fromEntries(Object.entries(pinIcons).map(([name, icon]) => [name, icon.path]))
+    zip.file('index.html', playerHtml)
+    zip.file('embed.html', embedHtml)
+    zip.file('styles.css', playerStyles)
+    zip.file('player.js', playerScript.replace('__PIN_ICONS__', JSON.stringify(iconPaths)))
+    zip.file('three.module.js', threeSource)
+    zip.file('three.core.min.js', threeCoreSource)
+    zip.file('tour.json', JSON.stringify(manifest, null, 2))
+    zip.file('README.txt', exportReadme)
+
+    busy.textContent = 'Building tour…'
     const blob = await zip.generateAsync({ type: 'blob', streamFiles: true })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = `${state.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'showround-tour'}.zip`
+    const slug = state.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'showround-tour'
+    link.download = size ? `${slug}.zip` : `${slug}-backup.zip`
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-    notify('Publishable tour exported')
+    notify(`${size ? 'Compressed tour' : 'Backup'} exported, ${formatBytes(blob.size)}`)
   } catch {
     notify('The tour could not be exported')
   } finally {
-    button.disabled = false
-    button.innerHTML = `${icons.export} Export tour`
+    buttons.forEach((button) => { button.disabled = false })
+    busy.innerHTML = idleLabel
   }
+}
+
+function openCompressDialog() {
+  if (!state.scenes.length) {
+    notify('Add scenes before exporting')
+    return
+  }
+  const videos = state.scenes.filter((scene) => !isPhotoScene(scene))
+  const videoBytes = videos.reduce((total, scene) => total + scene.file.size, 0)
+  const note = $('#compress-video-note')
+  note.hidden = !videos.length
+  if (videos.length) {
+    note.textContent = videos.length === state.scenes.length
+      ? `This tour is all video, which Showround cannot compress yet, so this export will be the same size as a backup.`
+      : `The ${videos.length === 1 ? 'video in this tour is' : `${videos.length} videos in this tour are`} included as ${videos.length === 1 ? 'it is' : 'they are'} (${formatBytes(videoBytes)}). Showround cannot compress video yet.`
+  }
+  $('#compress-source-note').hidden = !state.compressed
+  $('#compress-dialog').showModal()
+  refreshCompressSummary()
+}
+
+// Counts the media only. The player that travels with every tour adds about
+// the same megabyte to either kind of export.
+async function refreshCompressSummary() {
+  const size = exportSizes[state.exportSize]
+  document.querySelectorAll('[data-size]').forEach((button) => {
+    const chosen = button.dataset.size === size.key
+    button.classList.toggle('selected', chosen)
+    button.setAttribute('aria-pressed', chosen)
+  })
+  const scenes = [...state.scenes]
+  const full = scenes.reduce((total, scene) => total + scene.file.size, 0)
+  $('#size-full').textContent = formatBytes(full)
+  $('#size-compressed').textContent = 'Working it out…'
+  const sizes = await Promise.all(scenes.map(async (scene) => (
+    (isPhotoScene(scene) && await compressPhoto(scene.file, size))?.size ?? scene.file.size
+  )))
+  // The author may have picked the other size while this one was measured.
+  if (exportSizes[state.exportSize] !== size || !$('#compress-dialog').open) return
+  const total = sizes.reduce((sum, bytes) => sum + bytes, 0)
+  const saving = full ? Math.round((1 - total / full) * 100) : 0
+  $('#size-compressed').textContent = saving > 0 ? `${formatBytes(total)}, ${saving}% smaller` : `${formatBytes(total)}, no smaller`
 }
 
 // Autosave. Rather than ask every edit to remember to save, the tour is
@@ -1675,6 +1766,7 @@ function projectSnapshot() {
     theme: state.theme,
     entrySceneId: state.entrySceneId,
     entryView: state.entryView,
+    compressed: state.compressed,
     activeSceneId: state.activeSceneId,
     scenes: state.scenes.map(({ id, kind, name, fileName, thumbnail, duration, hotspots }) => (
       { id, kind, name, fileName, thumbnail, duration, hotspots }
@@ -1746,6 +1838,7 @@ async function restoreProject() {
       state.theme = themeFrom(project.theme)
       state.entrySceneId = project.entrySceneId || null
       state.entryView = viewFrom(project.entryView)
+      state.compressed = compressedFrom(project.compressed)
       $('#project-name').value = state.projectName
       renderScenes()
       const open = scenes.find((scene) => scene.id === project.activeSceneId) || scenes.find((scene) => scene.id === entrySceneId())
@@ -1819,7 +1912,15 @@ function bindEvents() {
     video.currentTime = ((event.clientX - rect.left) / rect.width) * video.duration
   })
   $('#project-name').addEventListener('input', (event) => { state.projectName = event.target.value })
-  $('#export-tour').addEventListener('click', exportTour)
+  $('#backup-tour').addEventListener('click', () => exportTour())
+  $('#compress-tour').addEventListener('click', openCompressDialog)
+  $('#size-choices').addEventListener('click', (event) => {
+    const choice = event.target.closest('[data-size]')
+    if (!choice) return
+    state.exportSize = choice.dataset.size
+    refreshCompressSummary()
+  })
+  $('#confirm-compress').addEventListener('click', () => exportTour(exportSizes[state.exportSize]))
   const importInput = $('#import-input')
   $('#import-tour').addEventListener('click', () => importInput.click())
   importInput.addEventListener('change', () => {

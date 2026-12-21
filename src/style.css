@@ -68,7 +68,18 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .save-state.is-saving i { background: #c3ccc8; }
 .save-state.is-unsaved { color: #b64806; }
 .save-state.is-unsaved i { background: var(--accent); }
-.top-actions { display: flex; align-items: center; gap: 9px; }
+.top-actions { display: flex; align-items: center; gap: 7px; }
+.top-actions .button { padding: 0 12px; gap: 7px; white-space: nowrap; }
+.top-actions .button:disabled { opacity: .6; cursor: progress; transform: none; box-shadow: none; }
+/* Five labelled buttons, the tour name and two logos do not fit a narrow
+   window, so the button icons go first. The labels say everything they did. */
+@media (max-width: 1340px) {
+  .top-actions { gap: 6px; }
+  .top-actions .button { padding: 0 10px; }
+  .top-actions .button svg { display: none; }
+  .project-title { gap: 9px; }
+  .project-title input { width: 120px; }
+}
 .whats-new-button { position: relative; }
 .whats-new-button.unseen::after { content: ''; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
 
@@ -322,6 +333,18 @@ dialog p { color: #87918c; font-size: 11px; margin-bottom: 22px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 .dialog-icon.danger { color: #b64806; background: #fff1e7; }
 .dialog-icon.danger svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.size-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.size-choice { padding: 11px 12px; border: 1px solid #dce2df; border-radius: 9px; background: #fff; color: var(--ink); text-align: left; cursor: pointer; transition: .15s ease; }
+.size-choice strong { display: block; font-size: 12px; margin-bottom: 4px; }
+.size-choice small { display: block; color: #7d8783; font-size: 10px; line-height: 1.4; }
+.size-choice:hover { border-color: var(--aqua); }
+.size-choice.selected { border-color: var(--accent); box-shadow: 0 0 0 2px #f1702226; }
+.size-summary { margin: 16px 0 0; padding: 4px 12px; border-radius: 9px; background: #f5f7f6; }
+.size-summary div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 11px; }
+.size-summary div + div { border-top: 1px solid var(--line); }
+.size-summary dt { color: #65706b; }
+.size-summary dd { margin: 0; font-weight: 700; text-align: right; }
+dialog .dialog-note { margin: 12px 0 0; color: #7d8783; font-size: 10px; line-height: 1.5; }
 .settings-reset { padding-top: 16px; border-top: 1px solid var(--line); }
 .settings-reset .text-button { padding-left: 0; }
 .release-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }

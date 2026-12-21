@@ -125,6 +125,28 @@ A published tour then only has to apply those values, with no contrast maths
 of its own. Manifests without a `theme`, which is every export made before
 this, fall back to the original lime and aqua.
 
+## Exporting
+
+There are two exports, and both produce the same kind of zip. Either can be
+published, and either can be imported again.
+
+**Back up** exports the media exactly as it was added. The file is named
+`<tour>-backup.zip`. This is the one to keep, and the one to import when
+carrying on with a tour on another computer.
+
+**Compress and export** is for putting a tour online. Photos wider than the
+chosen limit are scaled down and saved as JPEG: Standard is 4096 pixels wide,
+High is 6144. A JPEG already inside the limit is left alone, and a copy that
+would not come out smaller is dropped in favour of the original. Videos are
+not compressed. The dialog shows the size of the media either way before
+anything is exported; working that out compresses the photos, and the export
+reuses the result. The code is in `src/compress-photo.js`.
+
+Nothing in the editor is reduced. A compressed export writes a `compressed`
+entry in the manifest, and importing such a tour says it is the smaller
+copy. That marker stays with the tour, so a backup made from it is still
+labelled as reduced.
+
 ## Tour format and old tours
 
 Every tour anyone has exported must keep importing, so the manifest only ever
@@ -139,7 +161,7 @@ npm test
 ```
 
 runs `scripts/check-compat.mjs`, which builds a sample zip in each format
-that has shipped (Chaos360, 0.1 to 0.4, 0.5 with colours, 0.6 with views),
+that has shipped (Chaos360, 0.1 to 0.4, 0.5 with colours, 0.6 with views, 0.10 compressed),
 imports each one, and checks that zips which are not tours are refused with a
 readable message. Pass `--write <dir>` to keep the sample zips for importing
 by hand. When the format changes, add a fixture that mirrors the new export
