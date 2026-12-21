@@ -7,6 +7,18 @@
 
 export const releases = [
   {
+    version: '0.9.0',
+    date: '2026-12-21',
+    title: 'Your tour saves itself',
+    notes: [
+      'Showround now saves your tour in your browser as you work. Refresh the page or come back tomorrow and it opens where you left it, photos and videos included.',
+      'The tour is kept in the browser you made it in, on that computer. To move it or keep a copy, export it as before.',
+      'Delete a scene with the bin button on its row in the Scenes list. Hotspots in other scenes that led to it are removed too.',
+      'Start a new tour, in Tour settings, clears everything so you can begin again.',
+      'The Cancel and Use the default buttons were blank when choosing a view. They now show their labels.',
+    ],
+  },
+  {
     version: '0.8.0',
     date: '2026-10-16',
     title: 'Smoother moves between rooms',

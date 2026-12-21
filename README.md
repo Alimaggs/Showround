@@ -66,6 +66,38 @@ with the original extension, so "Main bedroom & ensuite" exports as
 `media/main-bedroom-and-ensuite.jpg`. Hotspots link by scene id rather than
 by name, so renaming never breaks a link.
 
+## Deleting scenes
+
+The bin on a scene's row deletes it, after a confirmation. Its interactions go
+with it, and so do hotspots in other scenes that linked to it, since a hotspot
+with no destination is no use to a visitor. If the deleted scene was the one
+the tour opens on, the starting view is cleared, because it was chosen for
+that scene. The buttons are hidden in Preview.
+
+## Saving
+
+The tour is saved in the browser as it is edited, in IndexedDB
+(`src/project-store.js`), and restored when the editor is next opened. Nothing
+is uploaded. There is one saved tour per browser: it does not follow the
+author to another browser or computer, and exporting is still how a tour is
+moved, backed up or published.
+
+Edits do not call a save. Once a second `saveNow` in `src/main.js` compares
+the tour with what was last stored and writes it if it differs, so a new
+feature that changes the tour is saved without doing anything. A field added
+to `state` that should survive a refresh does need adding to
+`projectSnapshot` and `restoreProject`.
+
+Media is stored once per scene, keyed by scene id, and the tour's details are
+a separate small record. Media is written before the record that refers to
+it, and removed only after the record that stopped referring to it.
+
+The label beside the tour name reports the result. If the browser refuses the
+write, usually because it is out of space or in a private window that blocks
+storage, the label says so and the save is retried every fifteen seconds.
+
+**Start a new tour** in Tour settings clears the saved tour.
+
 ## Pin colours
 
 Colour is a property of the tour rather than of each interaction: one colour

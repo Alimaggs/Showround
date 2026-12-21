@@ -4,8 +4,9 @@ import threeSource from '../node_modules/three/build/three.module.min.js?raw'
 import threeCoreSource from '../node_modules/three/build/three.core.min.js?raw'
 import { embedHtml, exportReadme, playerHtml, playerScript, playerStyles } from './export-player.js'
 import { defaultHotspotIcon, defaultInfoIcon, pinIcons, pinIconSvg } from './pin-icons.js'
-import { defaultTheme, inkFor, normalizeHex, pinStyle, presetColors } from './pin-colors.js'
+import { defaultTheme, inkFor, normalizeHex, pinStyle, presetColors, themeFrom } from './pin-colors.js'
 import { parseTourZip, viewFrom } from './tour-format.js'
+import { deleteMedia, loadProject, putMedia, saveProject } from './project-store.js'
 import { currentRelease, releases } from './changelog.js'
 import './style.css'
 
@@ -61,7 +62,7 @@ document.querySelector('#app').innerHTML = `
     </a>
     <div class="project-title">
       <input id="project-name" value="${state.projectName}" aria-label="Project name">
-      <span class="save-state"><i></i> Saved locally</span>
+      <span class="save-state" id="save-state"><i></i> <span id="save-state-text">Saved in this browser</span></span>
     </div>
     <div class="top-actions">
       <button class="button secondary" id="preview-tour">Preview</button>
@@ -268,8 +269,24 @@ document.querySelector('#app').innerHTML = `
           <input id="info-hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Info point colour hex code">
         </div>
       </div>
+      <div class="theme-field settings-reset">
+        <span class="pin-field-title">Start again</span>
+        <button class="text-button" id="new-tour" type="button">Start a new tour</button>
+        <small class="field-hint">Your tour is saved in this browser as you work. Starting a new one clears it, so export it first if you want to keep it.</small>
+      </div>
       <div class="dialog-actions">
         <button class="button primary" value="default">Done</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="confirm-dialog">
+    <form method="dialog">
+      <div class="dialog-icon danger">${icons.trash}</div>
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-copy"></p>
+      <div class="dialog-actions">
+        <button class="button secondary" value="cancel">Cancel</button>
+        <button class="button primary" id="confirm-action" value="default"></button>
       </div>
     </form>
   </dialog>
@@ -613,6 +630,9 @@ function renderScenes() {
         <button class="scene-rename" data-rename-scene="${scene.id}" aria-label="Rename ${escapeHtml(scene.name)}" title="Rename">
           ${icons.pencil}
         </button>
+        <button class="scene-delete" data-delete-scene="${scene.id}" aria-label="Delete ${escapeHtml(scene.name)}" title="Delete">
+          ${icons.trash}
+        </button>
       </div>`
   }).join('')
 
@@ -670,6 +690,127 @@ function finishRenameScene(save) {
     notify(`Renamed to ${name}`)
   }
   renderScenes()
+}
+
+// One dialog for every "are you sure", since each of them throws something
+// away for good.
+let pendingConfirm = null
+
+function askConfirm({ title, copy, action, onConfirm }) {
+  $('#confirm-title').textContent = title
+  $('#confirm-copy').textContent = copy
+  $('#confirm-action').textContent = action
+  pendingConfirm = onConfirm
+  $('#confirm-dialog').showModal()
+}
+
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? '' : 's'}`
+}
+
+function requestDeleteScene(id) {
+  const scene = state.scenes.find((item) => item.id === id)
+  if (!scene || state.previewMode || state.pickingView) return
+  const linksIn = state.scenes
+    .filter((item) => item.id !== id)
+    .reduce((count, item) => count + item.hotspots.filter((hotspot) => hotspot.targetSceneId === id).length, 0)
+  let copy = scene.hotspots.length
+    ? `This removes the scene and its ${plural(scene.hotspots.length, 'interaction')} from the tour.`
+    : 'This removes the scene from the tour.'
+  if (linksIn) copy += ` ${linksIn === 1 ? 'The hotspot' : `The ${linksIn} hotspots`} in other scenes that ${linksIn === 1 ? 'leads' : 'lead'} here will be removed too.`
+  askConfirm({
+    title: `Delete ${scene.name}?`,
+    copy: `${copy} There is no way to undo this.`,
+    action: 'Delete scene',
+    onConfirm: () => deleteScene(id),
+  })
+}
+
+function deleteScene(id) {
+  const index = state.scenes.findIndex((item) => item.id === id)
+  if (index < 0) return
+  const scene = state.scenes[index]
+  // Read before the scene goes, because with no entry scene set the first in
+  // the list is the entry.
+  const wasEntry = entrySceneId() === id
+  state.renamingSceneId = null
+  state.scenes.splice(index, 1)
+  // A hotspot with nowhere to go is no use to a visitor, so links into the
+  // deleted scene go with it.
+  state.scenes.forEach((item) => {
+    item.hotspots = item.hotspots.filter((hotspot) => hotspot.targetSceneId !== id)
+  })
+  // The starting view was chosen while looking at that scene, so it does not
+  // carry over to whichever scene opens the tour now.
+  if (wasEntry) {
+    state.entrySceneId = null
+    state.entryView = null
+  }
+
+  if (!state.scenes.length) showEmptyStage()
+  else if (state.activeSceneId === id) selectScene(state.scenes[Math.min(index, state.scenes.length - 1)].id)
+  else {
+    closeInspector()
+    renderScenes()
+    updateStartViewButton()
+  }
+  URL.revokeObjectURL(scene.url)
+  state.renderer.forgetScene(id)
+  notify(`${scene.name} deleted`)
+}
+
+// The editor with nothing open, as it is on a first visit.
+function showEmptyStage() {
+  state.activeSceneId = null
+  state.activeHotspotId = null
+  cancelAddHotspot()
+  video.pause()
+  video.removeAttribute('src')
+  video.load()
+  $('#timeline-panel').classList.remove('still')
+  $('#active-scene-name').textContent = 'No scene selected'
+  $('#timeline-title').textContent = 'Choose a scene'
+  $('#timeline-info').textContent = 'Upload media to get started'
+  $('#timeline-thumb').style.backgroundImage = ''
+  $('#timeline-thumb').querySelector('span').textContent = '360°'
+  $('#empty-viewer').hidden = false
+  $('#add-hotspot').disabled = true
+  $('#add-info').disabled = true
+  $('#play').disabled = true
+  closeInspector()
+  renderScenes()
+  updateTimeline()
+  updateStartViewButton()
+}
+
+function requestNewTour() {
+  askConfirm({
+    title: 'Start a new tour?',
+    copy: state.scenes.length
+      ? `This clears ${state.projectName || 'this tour'} and its ${plural(state.scenes.length, 'scene')} from this browser. Export it first if you want to keep it. There is no way to undo this.`
+      : 'This clears the tour name and colours and starts again from scratch.',
+    action: 'Start a new tour',
+    onConfirm: startNewTour,
+  })
+}
+
+function startNewTour() {
+  if (state.pickingView) exitViewPicker()
+  if (state.previewMode) togglePreview()
+  state.scenes.forEach((scene) => {
+    URL.revokeObjectURL(scene.url)
+    state.renderer.forgetScene(scene.id)
+  })
+  state.scenes = []
+  state.projectName = 'Untitled tour'
+  state.theme = { ...defaultTheme }
+  state.entrySceneId = null
+  state.entryView = null
+  state.renamingSceneId = null
+  $('#project-name').value = state.projectName
+  $('#settings-dialog').close()
+  showEmptyStage()
+  notify('Started a new tour')
 }
 
 function selectScene(id, view) {
@@ -1278,6 +1419,12 @@ function createViewer() {
       shell.classList.remove('travelling')
       travelling = false
     },
+    // Drops the cached picture for a scene that has gone, or whose id is about
+    // to be reused by an imported tour.
+    forgetScene(id) {
+      photoTextures.get(id)?.dispose()
+      photoTextures.delete(id)
+    },
     resetView(view) {
       longitude = view ? view.yaw : 0
       latitude = view ? view.pitch : 0
@@ -1383,6 +1530,7 @@ async function applyImportedTour(file) {
   try {
     const tour = await readTourZip(file)
     state.scenes.forEach((scene) => URL.revokeObjectURL(scene.url))
+    tour.scenes.concat(state.scenes).forEach((scene) => state.renderer.forgetScene(scene.id))
     video.pause()
     video.removeAttribute('src')
     state.scenes = tour.scenes
@@ -1488,6 +1636,126 @@ async function exportTour() {
   }
 }
 
+// Autosave. Rather than ask every edit to remember to save, the tour is
+// compared with what was last stored about once a second and written when it
+// differs. Edits happen in dozens of places, and this cannot miss one.
+const SAVE_INTERVAL = 1000
+const SAVE_RETRY_DELAY = 15000
+// Scene id to the file last stored for it. Compared by identity, so an
+// imported tour that reuses a scene id still gets its own media written.
+const storedMedia = new Map()
+let storedProject = null
+let saving = false
+let autosaveReady = false
+let nextSaveAttempt = 0
+
+const saveStates = {
+  saved: ['Saved in this browser', ''],
+  saving: ['Saving…', 'is-saving'],
+  full: ['Not saved, this browser is out of storage space', 'is-unsaved'],
+  failed: ['Not saved, this browser is blocking storage', 'is-unsaved'],
+}
+
+function setSaveState(name) {
+  const [text, className] = saveStates[name]
+  $('#save-state-text').textContent = text
+  $('#save-state').className = `save-state ${className}`
+}
+
+function projectSnapshot() {
+  return JSON.stringify({
+    format: 1,
+    name: state.projectName,
+    theme: state.theme,
+    entrySceneId: state.entrySceneId,
+    entryView: state.entryView,
+    activeSceneId: state.activeSceneId,
+    scenes: state.scenes.map(({ id, kind, name, fileName, thumbnail, duration, hotspots }) => (
+      { id, kind, name, fileName, thumbnail, duration, hotspots }
+    )),
+  })
+}
+
+async function saveNow() {
+  if (!autosaveReady || saving || performance.now() < nextSaveAttempt) return
+  const project = projectSnapshot()
+  const scenes = [...state.scenes]
+  const unsaved = scenes.filter((scene) => storedMedia.get(scene.id) !== scene.file)
+  const keep = new Set(scenes.map((scene) => scene.id))
+  const gone = [...storedMedia.keys()].filter((id) => !keep.has(id))
+  if (project === storedProject && !unsaved.length && !gone.length) return
+
+  saving = true
+  // Only shown for media, which can take a moment. Details save too quickly
+  // for the label to do anything but flicker.
+  if (unsaved.length) setSaveState('saving')
+  try {
+    for (const scene of unsaved) {
+      await putMedia(scene.id, scene.file)
+      storedMedia.set(scene.id, scene.file)
+    }
+    await saveProject(project)
+    if (gone.length) {
+      await deleteMedia(gone)
+      gone.forEach((id) => storedMedia.delete(id))
+    }
+    storedProject = project
+    setSaveState('saved')
+    // Asks the browser not to clear the tour when the disk runs low.
+    if (scenes.length) navigator.storage?.persist?.().catch(() => {})
+  } catch (error) {
+    setSaveState(error?.name === 'QuotaExceededError' ? 'full' : 'failed')
+    nextSaveAttempt = performance.now() + SAVE_RETRY_DELAY
+  } finally {
+    saving = false
+  }
+}
+
+async function restoreProject() {
+  try {
+    const saved = await loadProject()
+    // Anything added while the saved tour was being read wins over it.
+    if (saved && !state.scenes.length) {
+      const project = JSON.parse(saved.project)
+      const scenes = []
+      for (const scene of Array.isArray(project.scenes) ? project.scenes : []) {
+        const stored = saved.media.get(scene.id)
+        if (!stored) continue
+        const file = stored instanceof File ? stored : new File([stored], scene.fileName, { type: stored.type || mimeForFile(scene.fileName) })
+        scenes.push({
+          ...scene,
+          hotspots: Array.isArray(scene.hotspots) ? scene.hotspots : [],
+          file,
+          url: URL.createObjectURL(file),
+        })
+        storedMedia.set(scene.id, file)
+      }
+      // Media left behind by a save that was cut short is cleared on the next
+      // save, because storedMedia only lists what the tour still uses.
+      const orphans = [...saved.media.keys()].filter((id) => !storedMedia.has(id))
+      if (orphans.length) deleteMedia(orphans).catch(() => {})
+
+      state.scenes = scenes
+      state.projectName = typeof project.name === 'string' ? project.name : 'Untitled tour'
+      state.theme = themeFrom(project.theme)
+      state.entrySceneId = project.entrySceneId || null
+      state.entryView = viewFrom(project.entryView)
+      $('#project-name').value = state.projectName
+      renderScenes()
+      const open = scenes.find((scene) => scene.id === project.activeSceneId) || scenes.find((scene) => scene.id === entrySceneId())
+      if (open) selectScene(open.id)
+    }
+  } catch (error) {
+    // An unreadable save is not restored in part. The next save replaces it.
+    console.warn('Showround could not reopen the saved tour', error)
+  }
+  autosaveReady = true
+  setInterval(saveNow, SAVE_INTERVAL)
+  // A last chance to catch an edit made in the second before the tab goes.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow() })
+  window.addEventListener('pagehide', saveNow)
+}
+
 function bindEvents() {
   const sceneList = $('#scene-list')
   // Double-clicking a name renames it. The first click re-renders the list,
@@ -1496,6 +1764,8 @@ function bindEvents() {
   sceneList.addEventListener('click', (event) => {
     const rename = event.target.closest('[data-rename-scene]')
     if (rename) return startRenameScene(rename.dataset.renameScene)
+    const remove = event.target.closest('[data-delete-scene]')
+    if (remove) return requestDeleteScene(remove.dataset.deleteScene)
     const open = event.target.closest('[data-scene]')
     if (!open) return
     const id = open.dataset.scene
@@ -1609,6 +1879,13 @@ function bindEvents() {
   bindCharCount('#hotspot-description', '#hotspot-description-count')
   bindCharCount('#new-info-description', '#new-info-description-count')
   $('#tour-settings').addEventListener('click', openSettings)
+  $('#new-tour').addEventListener('click', requestNewTour)
+  $('#confirm-action').addEventListener('click', () => {
+    const run = pendingConfirm
+    pendingConfirm = null
+    run?.()
+  })
+  $('#confirm-dialog').addEventListener('close', () => { pendingConfirm = null })
   ;['hotspot', 'info'].forEach((kind) => {
     $(`#${kind}-swatches`).addEventListener('click', (event) => {
       const choice = event.target.closest('[data-color]')
@@ -1669,3 +1946,4 @@ bindEvents()
 refreshWhatsNewBadge()
 renderScenes()
 renderInspectorOverview()
+restoreProject()

@@ -59,12 +59,15 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .project-title input { border: 1px solid transparent; border-radius: 6px; color: var(--ink); text-align: right; font-weight: 600; width: 140px; padding: 5px; background: transparent; }
 .project-title input:hover, .project-title input:focus { border-color: var(--line); outline: none; background: #fafbfa; }
 .save-state { display: flex; align-items: center; gap: 6px; color: #929b97; font-size: 11px; }
-.save-state i { width: 6px; height: 6px; border-radius: 50%; background: var(--aqua); }
+.save-state i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--aqua); }
+.save-state.is-saving i { background: #c3ccc8; }
+.save-state.is-unsaved { color: #b64806; }
+.save-state.is-unsaved i { background: var(--accent); }
 .top-actions { display: flex; align-items: center; gap: 9px; }
 .whats-new-button { position: relative; }
 .whats-new-button.unseen::after { content: ''; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
 
-.button { height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 0 16px; background: #fff; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: .18s ease; }
+.button { height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 0 16px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: .18s ease; }
 .button:hover { transform: translateY(-1px); box-shadow: 0 5px 15px #24372f12; }
 .button.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
 .button.primary:hover { background: #f68b1f; border-color: #f68b1f; }
@@ -94,12 +97,14 @@ h2, h3, p { margin: 0; }
 .scene-item.active { background: var(--ice); border-color: #bde4e8; }
 .scene-open { flex: 1; min-width: 0; display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 10px; padding: 8px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .scene-open:focus-visible { outline: 2px solid #62c2cc; outline-offset: -2px; }
-.scene-rename { flex: none; width: 28px; height: 28px; margin-right: 6px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: #7d8783; cursor: pointer; opacity: 0; }
-.scene-rename svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.scene-item:hover .scene-rename, .scene-rename:focus-visible { opacity: 1; }
+.scene-rename, .scene-delete { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: #7d8783; cursor: pointer; opacity: 0; }
+.scene-delete { margin-right: 6px; }
+.scene-rename svg, .scene-delete svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.scene-item:hover .scene-rename, .scene-rename:focus-visible, .scene-item:hover .scene-delete, .scene-delete:focus-visible { opacity: 1; }
 .scene-rename:hover { background: #ffffffcc; color: #26302c; }
-.preview-mode .scene-rename { display: none; }
-@media (hover: none) { .scene-rename { opacity: 1; } }
+.scene-delete:hover { background: #fff1e7; color: #b64806; }
+.preview-mode .scene-rename, .preview-mode .scene-delete { display: none; }
+@media (hover: none) { .scene-rename, .scene-delete { opacity: 1; } }
 .scene-item.is-renaming { background: #fff; border-color: #62c2cc; box-shadow: 0 0 0 3px #62c2cc33; }
 .scene-item.is-renaming .scene-open { cursor: default; }
 .scene-name-input { display: block; width: 100%; margin: -3px 0 2px -5px; padding: 2px 5px; border: 1px solid #cfd8d4; border-radius: 5px; background: #fff; color: inherit; font: inherit; font-size: 12px; font-weight: 700; outline: none; }
@@ -310,6 +315,10 @@ dialog form { margin: 0; }
 dialog h2 { font-size: 20px; margin-bottom: 5px; }
 dialog p { color: #87918c; font-size: 11px; margin-bottom: 22px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.dialog-icon.danger { color: #b64806; background: #fff1e7; }
+.dialog-icon.danger svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.settings-reset { padding-top: 16px; border-top: 1px solid var(--line); }
+.settings-reset .text-button { padding-left: 0; }
 .release-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
 .release { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .release:last-child { padding-bottom: 0; border-bottom: 0; }
