@@ -8,6 +8,7 @@ import { defaultTheme, inkFor, normalizeHex, pinStyle, presetColors, themeFrom }
 import { parseTourZip, viewFrom } from './tour-format.js'
 import { deleteMedia, loadProject, putMedia, saveProject } from './project-store.js'
 import { currentRelease, releases } from './changelog.js'
+import chaosCreatedLogo from './assets/chaos-created-logo.png'
 import './style.css'
 
 const icons = {
@@ -53,13 +54,18 @@ const state = {
 
 document.querySelector('#app').innerHTML = `
   <header class="topbar">
-    <a class="brand" href="../" aria-label="Showround home">
-      <span class="brand-mark">${icons.camera360}</span>
-      <span class="brand-lockup">
-        <span class="brand-name">SHOW<span>ROUND</span></span>
-        <span class="brand-endorsement">by Chaos Created</span>
-      </span>
-    </a>
+    <div class="brand-group">
+      <a class="brand" href="../" aria-label="Showround home">
+        <span class="brand-mark">${icons.camera360}</span>
+        <span class="brand-lockup">
+          <span class="brand-name">SHOW<span>ROUND</span></span>
+          <span class="brand-endorsement">by Chaos Created</span>
+        </span>
+      </a>
+      <a class="maker-logo" href="https://chaoscreated.co.uk" target="_blank" rel="noopener" aria-label="Chaos Created website">
+        <img src="${chaosCreatedLogo}" alt="Chaos Created" width="100" height="36">
+      </a>
+    </div>
     <div class="project-title">
       <input id="project-name" value="${state.projectName}" aria-label="Project name">
       <span class="save-state" id="save-state"><i></i> <span id="save-state-text">Saved in this browser</span></span>

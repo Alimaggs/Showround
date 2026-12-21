@@ -36,7 +36,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .topbar {
   height: 68px;
   display: grid;
-  grid-template-columns: 280px 1fr auto;
+  grid-template-columns: minmax(280px, auto) 1fr auto;
+  column-gap: 16px;
   align-items: center;
   padding: 0 20px;
   background: var(--panel);
@@ -46,6 +47,10 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 }
 
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
+.brand-group { display: flex; align-items: center; gap: 14px; }
+.maker-logo { display: flex; align-items: center; height: 40px; padding-left: 14px; border-left: 1px solid var(--line); }
+.maker-logo img { display: block; width: auto; height: 36px; }
+.maker-logo:focus-visible { outline: 2px solid #62c2cc; outline-offset: 3px; border-radius: 4px; }
 .brand-lockup { display: flex; flex-direction: column; gap: 3px; }
 .brand-mark { width: 42px; height: 42px; display: grid; place-items: center; background: var(--accent); border-radius: 50%; }
 .brand-mark { color: #fff; }
