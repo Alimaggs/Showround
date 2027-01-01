@@ -282,6 +282,8 @@ if (writeDir) fs.mkdirSync(writeDir, { recursive: true })
     check(!/brand-mark|brand-name|showround\.app"/.test(plain), `${name} has no Showround logo or link left`)
     check(plain.includes('id="scene-picker"') && plain.includes('id="tour-name"'), `${name} keeps its controls`)
   }
+  // The full screen button is added by the player script to this element.
+  check(embedHtml.includes('class="embed-scene"'), 'embed.html has the corner the full screen button goes in')
   console.log(`${failures === before ? 'ok  ' : 'FAIL'} plain branding`)
 }
 

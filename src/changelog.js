@@ -7,6 +7,16 @@
 
 export const releases = [
   {
+    version: '0.13.0',
+    date: '2027-01-01',
+    title: 'Full screen for embedded tours',
+    notes: [
+      'Embedded tours now have a full screen button beside the scene menu. Select it again, or press Esc, to go back to the page.',
+      'On an iPhone, where web pages cannot go full screen, the button opens the tour in a tab of its own so it fills the screen.',
+      'The embed code has not changed. Export a tour again and upload it to add the button to a tour that is already on your website.',
+    ],
+  },
+  {
     version: '0.12.0',
     date: '2027-01-01',
     title: 'Hide the Showround branding',

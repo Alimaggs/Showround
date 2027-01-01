@@ -198,6 +198,14 @@ The Embed button in the editor writes the iframe snippet for you. Enter the
 URL the uploaded tour folder will live at, adjust the size if you want, then
 copy the code.
 
+An embedded tour has a full screen button beside the scene picker. The
+snippet carries `allowfullscreen`, which is what permits the frame to fill
+the screen. Where that is not possible, on an iPhone or on a page whose
+author removed the attribute, the button opens `embed.html` in a tab of its
+own instead. The button is added by the player script, so it needs no change
+to the snippet, and it is left out when the tour is already in its own tab
+and cannot go full screen.
+
 ## Updating the player's look after export
 
 Exported tours are self-contained, which means a design change would normally
