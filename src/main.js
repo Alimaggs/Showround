@@ -106,9 +106,9 @@ document.querySelector('#app').innerHTML = `
       <button class="button secondary" id="preview-tour">Preview</button>
       <button class="button secondary" id="embed-tour">${icons.embed} Embed</button>
       <button class="button secondary" id="import-tour">${icons.import} Import</button>
-      <button class="button secondary" id="publish-tour" title="Host the tour and get a link to share" ${publishEnabled ? '' : 'hidden'}>${icons.publish} Publish</button>
       <button class="button secondary" id="backup-tour" title="Export the tour at full quality, to keep or to carry on editing later">${icons.export} Back up</button>
-      <button class="button primary" id="compress-tour" title="Export a smaller copy of the tour for your website">${icons.shrink} Compress and export</button>
+      <button class="button ${publishEnabled ? 'secondary' : 'primary'}" id="compress-tour" title="Export a smaller copy of the tour for your website">${icons.shrink} Compress and export</button>
+      <button class="button publish" id="publish-tour" title="Host the tour and get a link to share" ${publishEnabled ? '' : 'hidden'}>${icons.publish} Publish</button>
       <button class="icon-button whats-new-button" id="whats-new" aria-label="What's new in Showround">${icons.megaphone}</button>
       <button class="icon-button" id="tour-settings" aria-label="Tour settings">${icons.settings}</button>
     </div>
@@ -294,12 +294,14 @@ document.querySelector('#app').innerHTML = `
   </dialog>
   <dialog id="replace-dialog">
     <form method="dialog">
-      <div class="dialog-icon">${icons.import}</div>
+      <div class="dialog-icon danger">${icons.import}</div>
       <h2>Replace this tour?</h2>
-      <p id="replace-copy">Importing opens the tour from the file. Anything currently open will be discarded, and there is no way back to it.</p>
+      <p id="replace-copy"></p>
+      <p class="dialog-warning" id="replace-warning" role="alert"></p>
       <div class="dialog-actions">
         <button class="button secondary" value="cancel">Keep editing</button>
-        <button class="button primary" id="confirm-replace" value="default">Import anyway</button>
+        <button class="button primary" type="button" id="backup-before-replace">${icons.export} Back up first</button>
+        <button class="button" id="confirm-replace" value="default"></button>
       </div>
     </form>
   </dialog>
@@ -1926,8 +1928,28 @@ function requestImport(file) {
     return
   }
   state.pendingImport = file
-  $('#replace-copy').textContent = `Importing opens the tour from the file. The ${state.scenes.length} scene${state.scenes.length === 1 ? '' : 's'} currently open will be discarded, and there is no way back.`
+  renderReplaceWarning()
   $('#replace-dialog').showModal()
+}
+
+// The tour as it stood when it was last backed up in this visit. A tour that
+// has changed since, or was never backed up, exists only in this browser.
+let backedUpSnapshot = null
+
+function renderReplaceWarning() {
+  const safe = backedUpSnapshot !== null && backedUpSnapshot === projectSnapshot()
+  $('#replace-copy').textContent = `Importing opens the tour from the file in place of "${state.projectName || 'Untitled tour'}" and its ${plural(state.scenes.length, 'scene')}. There is no way back.`
+  const warning = $('#replace-warning')
+  warning.classList.toggle('safe', safe)
+  warning.textContent = safe
+    ? 'You have backed this tour up and not changed it since, so the backup file has everything.'
+    : backedUpSnapshot !== null
+      ? 'You have changed this tour since you last backed it up. Those changes are not saved anywhere else and will be lost. Back it up again first.'
+      : 'This tour has not been backed up. It is not saved anywhere else, so all of this work will be lost. Back it up first to keep a copy you can open again.'
+  $('#backup-before-replace').hidden = safe
+  const confirm = $('#confirm-replace')
+  confirm.textContent = safe ? 'Import' : 'Replace without backing up'
+  confirm.className = `button ${safe ? 'primary' : 'danger'}`
 }
 
 // Both exports are the same kind of zip and both can be published or imported
@@ -2016,6 +2038,7 @@ async function exportTour(size = null) {
     link.download = size ? `${tourName}.zip` : `${slug}-backup.zip`
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    if (!size) backedUpSnapshot = projectSnapshot()
     notify(`${size ? 'Compressed tour' : 'Backup'} exported, ${formatBytes(blob.size)}`)
   } catch {
     notify('The tour could not be exported')
@@ -2664,6 +2687,12 @@ function bindEvents() {
   importInput.addEventListener('change', () => {
     requestImport(importInput.files[0])
     importInput.value = ''
+  })
+  $('#backup-before-replace').addEventListener('click', async (event) => {
+    event.currentTarget.disabled = true
+    await exportTour()
+    event.currentTarget.disabled = false
+    renderReplaceWarning()
   })
   $('#confirm-replace').addEventListener('click', () => {
     const file = state.pendingImport

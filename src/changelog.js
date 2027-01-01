@@ -7,6 +7,16 @@
 
 export const releases = [
   {
+    version: '0.19.0',
+    date: '2027-01-01',
+    title: 'A clearer warning before importing over a tour',
+    notes: [
+      'Importing over a tour you have open now says plainly if that tour has not been backed up, and offers to back it up first.',
+      'If you have backed it up and not changed it since, it tells you so.',
+      'Publish has moved to the end of the top bar and is easier to spot.',
+    ],
+  },
+  {
     version: '0.18.0',
     date: '2027-01-01',
     title: 'Sign in to publish',

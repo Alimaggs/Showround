@@ -80,6 +80,20 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   .project-title { gap: 9px; }
   .project-title input { width: 120px; }
 }
+/* Narrower still, the bar gives up the second logo and the saved note's
+   wording (its dot still shows the state) before any button is cut off. */
+@media (max-width: 1180px) {
+  .topbar { grid-template-columns: auto 1fr auto; }
+  .topbar .maker-logo { display: none; }
+  #save-state-text { display: none; }
+  .project-title input { width: 104px; }
+  .top-actions .button { padding: 0 8px; font-size: 12px; }
+  .top-actions .button.publish { padding: 0 14px; }
+}
+@media (max-width: 1130px) {
+  .topbar .brand-lockup { display: none; }
+  .topbar { column-gap: 10px; padding: 0 14px; }
+}
 .whats-new-button { position: relative; }
 .whats-new-button.unseen::after { content: ''; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
 
@@ -88,6 +102,12 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .button.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
 .button.primary:hover { background: #f68b1f; border-color: #f68b1f; }
 .button.secondary:hover { background: #f7f8f7; }
+.button.danger { background: #fff; border-color: #e7b7a4; color: #b3361c; }
+.button.danger:hover { background: #fff1ec; }
+/* Publishing is what Showround sells, so its button is the brightest on the bar. */
+.button.publish { height: 40px; padding: 0 18px; border: 0; background: linear-gradient(100deg, #f17022, #ff5c8a 60%, #a78bfa); color: #fff; font-weight: 700; text-shadow: 0 1px 1px #5b1d3a66; box-shadow: 0 6px 18px #ff5c8a59; }
+.button.publish:hover { filter: brightness(1.06) saturate(1.1); box-shadow: 0 9px 24px #ff5c8a73; }
+.top-actions .button.publish { padding: 0 18px; }
 .button.preview-active { background: var(--lime); border-color: #d7e851; color: var(--ink); }
 .button.large { height: 44px; padding: 0 20px; }
 .button svg { width: 17px; }
@@ -339,6 +359,9 @@ dialog form { margin: 0; }
 .info-dialog-icon { font-size: 18px; font-weight: 800; }
 dialog h2 { font-size: 20px; margin-bottom: 5px; }
 dialog p { color: #87918c; font-size: 11px; margin-bottom: 22px; }
+dialog .dialog-warning { margin: -8px 0 0; padding: 11px 13px; border-radius: 10px; background: #fff1e7; color: #9a3c07; font-size: 12px; font-weight: 600; line-height: 1.5; }
+dialog .dialog-warning.safe { background: var(--ice); color: #1f6c74; }
+#replace-dialog .dialog-actions { flex-wrap: wrap; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 .dialog-icon.danger { color: #b64806; background: #fff1e7; }
 .dialog-icon.danger svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
