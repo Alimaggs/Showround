@@ -300,7 +300,10 @@ test('production will not start with half of Stripe set up', () => {
     const problems = loadConfig({ ...base, ...full, [missing]: '' }).problems
     assert.ok(problems.some((problem) => problem.includes(missing)), missing)
   }
+  // A restricted live key is as good as a full one, and safer.
+  assert.deepEqual(loadConfig({ ...base, ...full, STRIPE_SECRET_KEY: 'rk_live_1' }).problems, [])
   assert.ok(loadConfig({ ...base, ...full, STRIPE_SECRET_KEY: 'sk_test_1' }).problems.length)
+  assert.ok(loadConfig({ ...base, ...full, STRIPE_SECRET_KEY: 'rk_test_1' }).problems.length)
   assert.deepEqual(loadConfig({ ...base, ...full, STRIPE_SECRET_KEY: 'sk_test_1', STRIPE_TEST_MODE: '1' }).problems, [])
   // Nothing but Stripe's own address is ever called in production.
   assert.equal(loadConfig({ ...base, ...full, STRIPE_API_BASE: 'http://elsewhere.example' }).config.stripe.apiBase, 'https://api.stripe.com')

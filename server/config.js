@@ -110,7 +110,7 @@ export function loadConfig(env = process.env) {
       if (!/^price_/.test(config.stripe.prices[plan])) problems.push(`STRIPE_PRICE_${plan.toUpperCase()} must be the id of that plan's price in Stripe`)
     }
     if (production && !/^bpc_/.test(config.stripe.portalConfig)) problems.push('STRIPE_PORTAL_CONFIG must be the id of Showround\'s own customer portal configuration')
-    if (production && !config.stripe.secretKey.startsWith('sk_live_') && env.STRIPE_TEST_MODE !== '1') problems.push('STRIPE_SECRET_KEY is not a live key. Set STRIPE_TEST_MODE=1 to run production on test payments on purpose')
+    if (production && !/^(sk|rk)_live_/.test(config.stripe.secretKey) && env.STRIPE_TEST_MODE !== '1') problems.push('STRIPE_SECRET_KEY is not a live key. Set STRIPE_TEST_MODE=1 to run production on test payments on purpose')
   }
   if (production && !config.editorUrl.startsWith('https://')) problems.push('The editor address must start with https://')
   if (production && !config.allowedOrigins.length) problems.push('ALLOWED_ORIGINS must list the address of the editor')

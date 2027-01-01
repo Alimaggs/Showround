@@ -213,7 +213,7 @@ come from `PLANS` in `accounts.js` and must match the prices made in Stripe.
 
 | Setting | What it is |
 | --- | --- |
-| `STRIPE_SECRET_KEY` | A restricted or secret key. Production refuses a test key unless `STRIPE_TEST_MODE=1`. |
+| `STRIPE_SECRET_KEY` | A restricted key (`rk_live_...`, with Checkout Sessions, Customer portal and Customers set to Write and Subscriptions to Read) or a secret key. Production refuses a test key unless `STRIPE_TEST_MODE=1`. |
 | `STRIPE_WEBHOOK_SECRET` | The signing secret (`whsec_...`) of the webhook endpoint. |
 | `STRIPE_PRICE_STARTER`, `_STUDIO`, `_AGENCY` | The id (`price_...`) of each plan's monthly price. |
 | `STRIPE_PORTAL_CONFIG` | The id (`bpc_...`) of Showround's customer portal configuration. |
