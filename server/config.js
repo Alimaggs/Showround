@@ -63,6 +63,22 @@ export function loadConfig(env = process.env) {
         }
       : { kind: 'local', directory: env.DATA_DIR || path.join(here, '.data') },
 
+    // Taking payment. Left out, there are no subscriptions and accounts are
+    // put on plans by hand. The three prices are the ids (price_...) of the
+    // monthly prices made in Stripe for each plan.
+    stripe: {
+      secretKey: env.STRIPE_SECRET_KEY || '',
+      webhookSecret: env.STRIPE_WEBHOOK_SECRET || '',
+      prices: { starter: env.STRIPE_PRICE_STARTER || '', studio: env.STRIPE_PRICE_STUDIO || '', agency: env.STRIPE_PRICE_AGENCY || '' },
+      // The id (bpc_...) of the customer portal configuration made for
+      // Showround, so its billing page offers only Showround's plans.
+      portalConfig: env.STRIPE_PORTAL_CONFIG || '',
+      // Stripe Tax works out and adds VAT. STRIPE_TAX=0 turns that off.
+      tax: env.STRIPE_TAX !== '0',
+      // Only ever anything else in tests, which stand in for Stripe.
+      apiBase: (!production && env.STRIPE_API_BASE) || 'https://api.stripe.com',
+    },
+
     // The editor's address, which a sign-in link opens. By default the app
     // page of the first allowed origin.
     editorUrl: '',
@@ -88,6 +104,14 @@ export function loadConfig(env = process.env) {
   if (!config.editorUrl) problems.push('ALLOWED_ORIGINS or EDITOR_URL must say where the editor is')
   if (production && !config.databaseUrl) problems.push('DATABASE_URL must be set')
   if (production && (!config.mail.apiKey || !config.mail.domain)) problems.push('MAILGUN_API_KEY and MAILGUN_DOMAIN must be set')
+  if (config.stripe.secretKey) {
+    if (!config.stripe.webhookSecret) problems.push('STRIPE_WEBHOOK_SECRET must be set when STRIPE_SECRET_KEY is')
+    for (const plan of ['starter', 'studio', 'agency']) {
+      if (!/^price_/.test(config.stripe.prices[plan])) problems.push(`STRIPE_PRICE_${plan.toUpperCase()} must be the id of that plan's price in Stripe`)
+    }
+    if (production && !/^bpc_/.test(config.stripe.portalConfig)) problems.push('STRIPE_PORTAL_CONFIG must be the id of Showround\'s own customer portal configuration')
+    if (production && !config.stripe.secretKey.startsWith('sk_live_') && env.STRIPE_TEST_MODE !== '1') problems.push('STRIPE_SECRET_KEY is not a live key. Set STRIPE_TEST_MODE=1 to run production on test payments on purpose')
+  }
   if (production && !config.editorUrl.startsWith('https://')) problems.push('The editor address must start with https://')
   if (production && !config.allowedOrigins.length) problems.push('ALLOWED_ORIGINS must list the address of the editor')
   if (production && config.storage.kind !== 's3') problems.push('S3_BUCKET and the other S3 settings must be set')

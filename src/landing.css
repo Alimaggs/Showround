@@ -162,6 +162,21 @@ h2 { font-size: clamp(26px, 3.6vw, 38px); letter-spacing: -.8px; }
 .how li p { font-size: 15px; color: var(--muted); }
 
 /* ---------- questions ---------- */
+[hidden] { display: none !important; }
+.pricing { padding-bottom: 92px; }
+.pricing-lede { max-width: 680px; margin-top: 14px; font-size: 17px; color: var(--muted); }
+.pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 34px; }
+.pricing-grid article { display: flex; flex-direction: column; gap: 12px; padding: 26px 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
+.pricing-grid article.featured { border-color: #f17022; box-shadow: 0 18px 40px #f1702226; background: radial-gradient(circle at 100% 0%, #ffe9f0, transparent 60%), var(--panel); }
+.pricing-grid h3 { font-size: 18px; }
+.pricing-grid .price { font-size: 38px; font-weight: 800; letter-spacing: -1px; line-height: 1; }
+.pricing-grid .price small { font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
+.pricing-grid ul { margin: 4px 0 8px; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 15px; color: var(--muted); flex: 1; }
+.pricing-grid li { padding-left: 22px; position: relative; }
+.pricing-grid li::before { content: ''; position: absolute; left: 2px; top: 7px; width: 10px; height: 5px; border-left: 2px solid #f17022; border-bottom: 2px solid #f17022; transform: rotate(-45deg); }
+.pricing-grid .button { align-self: flex-start; }
+.pricing-note { margin-top: 22px; font-size: 14px; color: var(--muted); max-width: 680px; }
+@media (max-width: 860px) { .pricing-grid { grid-template-columns: 1fr; } }
 .questions { padding-bottom: 92px; }
 .faq { margin-top: 28px; display: grid; gap: 10px; max-width: 760px; }
 .faq details { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); transition: border-color .18s ease, box-shadow .18s ease; }

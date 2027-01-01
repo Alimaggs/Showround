@@ -183,6 +183,10 @@ test('a plan limits tours, scenes and branding', async () => {
   assert.equal((await site.call(`/admin/users/${user.id}`, { method: 'PATCH', session: owner, body: { plan: 'studio' } })).status, 200)
   const upgraded = await (await publish(trial, tourOf(2, { branding: 'minimal' }))).json()
   assert.equal(upgraded.branding, 'minimal')
+  // Branding follows the plan, not the request: only the owner chooses.
+  assert.equal((await (await publish(trial, tourOf(2))).json()).branding, 'minimal')
+  assert.equal((await (await publish(owner, tourOf(2))).json()).branding, 'full')
+  assert.equal((await (await publish(owner, tourOf(2, { branding: 'minimal' }))).json()).branding, 'minimal')
 })
 
 test('a trial that has ended cannot publish', async () => {

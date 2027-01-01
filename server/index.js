@@ -31,6 +31,9 @@ const mail = openMail(config.mail)
 
 const app = createApp({ config, storage, db, mail })
 await app.ready()
+await app.sweep()
+// Every hour, and never holding the process open on its own.
+setInterval(() => app.sweep().catch((error) => console.error(error)), 60 * 60 * 1000).unref()
 const server = http.createServer(app)
 // A tour's photos are uploaded one request each, so no single request needs
 // long. These stop a stalled or deliberately slow connection being held open.
@@ -38,7 +41,7 @@ server.headersTimeout = 20_000
 server.requestTimeout = 5 * 60_000
 server.listen(config.port, () => {
   console.log(`Showround publishing server on port ${config.port}, storing tours in ${config.storage.kind === 's3' ? `bucket ${config.storage.bucket}` : config.storage.directory}`)
-  console.log(`Accounts in ${development ? 'a development database' : 'the database'}, sign-in links ${mail.kind === 'mailgun' ? 'sent by Mailgun' : 'printed here'}, sign-up ${config.signupOpen ? 'open' : 'by invitation'}`)
+  console.log(`Accounts in ${development ? 'a development database' : 'the database'}, sign-in links ${mail.kind === 'mailgun' ? 'sent by Mailgun' : 'printed here'}, sign-up ${config.signupOpen ? 'open' : 'by invitation'}, subscriptions ${config.stripe.secretKey ? 'through Stripe' : 'off'}`)
 })
 
 for (const signal of ['SIGTERM', 'SIGINT']) {

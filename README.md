@@ -327,8 +327,10 @@ The wordmark uses the `--brand-font` custom property in `src/style.css`, which d
 
 An exported tour normally carries the Showround logo in the header of
 `index.html`, and a "Create your own virtual tours at showround.app" link in
-the corner of `embed.html`. **Hide Showround branding**, in Tour settings and
-in the Compress and export dialog, replaces both with one small line, "360°
+the corner of `embed.html`. **Hide Showround branding** is a switch only the
+owner's account sees (signed in, in Tour settings, Compress and export, and
+Publish). For everyone else a hosted tour's branding follows their plan, and
+a tour exported to host yourself keeps the logo. The switch replaces both with one small line, "360°
 Tours by Chaos Created", linking to the 360° photography page on
 chaoscreated.com, and drops "Showround"
 from the browser tab title.

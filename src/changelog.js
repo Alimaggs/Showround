@@ -7,6 +7,17 @@
 
 export const releases = [
   {
+    version: '0.20.0',
+    date: '2027-01-01',
+    title: 'Branding now follows your hosting plan',
+    notes: [
+      'The "Hide Showround branding" switch has gone from Settings, Compress and export, and Publish.',
+      'Tours you export to host yourself carry the Showround logo.',
+      'For hosted tours, the Studio and Agency plans swap the logo for one small credit line automatically.',
+      'Publish now shows your plan, and how many tours you have used.',
+    ],
+  },
+  {
     version: '0.19.0',
     date: '2027-01-01',
     title: 'A clearer warning before importing over a tour',

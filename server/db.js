@@ -43,7 +43,41 @@ const SCHEMA = `
     created_at  timestamptz NOT NULL DEFAULT now()
   );
   CREATE INDEX IF NOT EXISTS tours_user ON tours (user_id);
+
+  -- Paying. billing_status is what Stripe last said of the subscription
+  -- ('active', 'past_due' or 'canceled'); empty for an account with none,
+  -- such as one the owner put on a plan by hand. lapsed_at is when the
+  -- account stopped being paid for or its trial ran out: from then its tours
+  -- are offline, and later deleted (see billing.js).
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_customer_id text;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_subscription_id text;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_status text;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS paid_until timestamptz;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS past_due_since timestamptz;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS lapsed_at timestamptz;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS lapse_notice text;
+  CREATE UNIQUE INDEX IF NOT EXISTS users_stripe_customer ON users (stripe_customer_id) WHERE stripe_customer_id IS NOT NULL;
+
+  -- Events Stripe has sent, so that one delivered twice is applied once.
+  CREATE TABLE IF NOT EXISTS stripe_events (
+    id          text PRIMARY KEY,
+    received_at timestamptz NOT NULL DEFAULT now()
+  );
 `
+
+const iso = (value) => (value ? value.toISOString() : null)
+
+// The columns updateBilling may set, and no others.
+const BILLING_COLUMNS = {
+  plan: 'plan',
+  stripeCustomerId: 'stripe_customer_id',
+  stripeSubscriptionId: 'stripe_subscription_id',
+  billingStatus: 'billing_status',
+  paidUntil: 'paid_until',
+  pastDueSince: 'past_due_since',
+  lapsedAt: 'lapsed_at',
+  lapseNotice: 'lapse_notice',
+}
 
 const userOf = (row) => row && {
   id: row.id,
@@ -53,6 +87,13 @@ const userOf = (row) => row && {
   disabled: row.disabled,
   createdAt: row.created_at.toISOString(),
   lastSeenAt: row.last_seen_at ? row.last_seen_at.toISOString() : null,
+  stripeCustomerId: row.stripe_customer_id || null,
+  stripeSubscriptionId: row.stripe_subscription_id || null,
+  billingStatus: row.billing_status || null,
+  paidUntil: iso(row.paid_until),
+  pastDueSince: iso(row.past_due_since),
+  lapsedAt: iso(row.lapsed_at),
+  lapseNotice: row.lapse_notice || null,
 }
 
 export async function openDatabase(connectionString, { ssl = false } = {}) {
@@ -80,6 +121,31 @@ export async function openDatabase(connectionString, { ssl = false } = {}) {
 
     async setPlan(id, plan, trialEndsAt = null) {
       return userOf(await one('UPDATE users SET plan = $2, trial_ends_at = $3 WHERE id = $1 RETURNING *', [id, plan, trialEndsAt]))
+    },
+
+    // ---- paying ----
+
+    userByStripeCustomer: async (customerId) => userOf(await one('SELECT * FROM users WHERE stripe_customer_id = $1', [customerId])),
+
+    // Sets the named billing fields. The column names come from the list
+    // above, never from the caller.
+    async updateBilling(id, fields) {
+      const names = Object.keys(fields).filter((name) => BILLING_COLUMNS[name])
+      if (!names.length) return userOf(await one('SELECT * FROM users WHERE id = $1', [id]))
+      const sets = names.map((name, index) => `${BILLING_COLUMNS[name]} = $${index + 2}`).join(', ')
+      return userOf(await one(`UPDATE users SET ${sets} WHERE id = $1 RETURNING *`, [id, ...names.map((name) => fields[name])]))
+    },
+
+    // True the first time an event is seen, false if it has been seen before.
+    async firstSighting(eventId) {
+      return (await query('INSERT INTO stripe_events (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [eventId])).rowCount === 1
+    },
+
+    forgetEvent: (eventId) => query('DELETE FROM stripe_events WHERE id = $1', [eventId]),
+
+    // Whether a tour's owner has lapsed, in which case it is offline.
+    async tourOffline(tourId) {
+      return Boolean(await one('SELECT 1 FROM tours JOIN users ON users.id = tours.user_id WHERE tours.id = $1 AND users.lapsed_at IS NOT NULL', [tourId]))
     },
 
     // Disabling an account signs it out everywhere at once.
@@ -131,6 +197,7 @@ export async function openDatabase(connectionString, { ssl = false } = {}) {
     endSession: (tokenHash) => query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash]),
 
     async clearExpired() {
+      await query("DELETE FROM stripe_events WHERE received_at < now() - interval '60 days'")
       await query('DELETE FROM sessions WHERE expires_at < now()')
       await query("DELETE FROM login_links WHERE expires_at < now() - interval '1 day'")
     },

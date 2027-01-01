@@ -31,6 +31,7 @@ import { pipeline } from 'node:stream/promises'
 import { embedHtml, playerHtml, playerScript, playerStyles, withPlainBranding } from '../src/export-player.js'
 import { pinIcons } from '../src/pin-icons.js'
 import { createAccounts, GIVEN_PLANS, planOf, PLANS } from './accounts.js'
+import { createBilling, planList } from './billing.js'
 import { cleanJpeg } from './jpeg.js'
 import { publishedManifest, Refused } from './manifest.js'
 import { TEASER_MODES, TEASER_POLICY, teaserHtml, teaserOptions } from './teaser.js'
@@ -44,6 +45,8 @@ const CARD_SHAPES = ['wide', 'square', 'tall', 'strip']
 // A card is a small picture for a web page, not a 360° photo.
 const CARD_LIMITS = { bytes: 2 * 1024 * 1024, pixels: 2400, stripPixels: 4096 }
 const DAY = 24 * 60 * 60 * 1000
+
+const OFFLINE_PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tour not available</title><style>html,body{height:100%;margin:0}body{display:grid;place-items:center;background:#f4f6f4;color:#171b1c;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}p{color:#5f6b66;margin:6px 0 0}</style></head><body><div><strong>This tour is not available at the moment.</strong><p>Please check back later.</p></div></body></html>'
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`)
 
@@ -104,11 +107,22 @@ export function createApp({ config, storage, db, mail, log = console }) {
   async function liveTour(id) {
     const cached = liveCache.get(id)
     if (cached && cached.until > Date.now()) return cached.meta
-    const meta = await readJson(metaKey(id))
+    let meta = await readJson(metaKey(id))
+    // A tour whose owner's plan has ended is kept but not shown.
+    if (meta && await db.tourOffline(id)) meta = { offline: true }
     liveCache.set(id, { meta, until: Date.now() + 5000 })
     if (liveCache.size > 5000) liveCache.delete(liveCache.keys().next().value)
     return meta
   }
+
+  async function removeToursOf(userId) {
+    for (const id of await db.toursOf(userId)) {
+      await storage.removeAll(`tours/${id}/`)
+      await db.removeTour(id)
+      liveCache.delete(id)
+    }
+  }
+  const billing = createBilling({ db, mail, config, removeToursOf, log })
 
   function addressOf(request) {
     const forwarded = config.trustProxy ? String(request.headers['x-forwarded-for'] || '').split(',')[0].trim() : ''
@@ -180,6 +194,7 @@ export function createApp({ config, storage, db, mail, log = console }) {
       maxScenes: Math.min(plan.scenes ?? Infinity, config.limits.scenes),
       plainBranding: plan.plainBranding,
       trialEndsAt: user.plan === 'trial' ? user.trialEndsAt : null,
+      billing: billing.stateOf(user),
     }
   }
 
@@ -202,6 +217,7 @@ export function createApp({ config, storage, db, mail, log = console }) {
     if (user.plan === 'trial' && user.trialEndsAt && new Date(user.trialEndsAt) < new Date()) {
       throw new Refused('Your free trial has ended, so this tour was not published.', 402)
     }
+    if (user.lapsedAt) throw new Refused('Your plan has ended, so this tour was not published. Subscribe to publish and to bring your tours back online.', 402)
 
     let input
     try { input = JSON.parse((await bodyOf(request, config.limits.manifestBytes)).toString('utf8')) } catch (error) {
@@ -223,8 +239,13 @@ export function createApp({ config, storage, db, mail, log = console }) {
     const version = newVersion()
     const limits = { ...config.limits, scenes: Math.min(plan.scenes ?? Infinity, config.limits.scenes) }
     const { manifest, files: expected } = publishedManifest(input?.manifest, limits, `./media/${version}/`)
-    // The plain credit line in place of the logo comes with some plans only.
-    if (!plan.plainBranding) delete manifest.branding
+    // Branding follows the plan: the plain credit line in place of the logo
+    // on the plans that include it, the logo on the rest. Only the owner
+    // chooses tour by tour.
+    if (user.plan !== 'owner') {
+      if (plan.plainBranding) manifest.branding = 'minimal'
+      else delete manifest.branding
+    }
     // Cards are optional: a tour is published whether or not they arrive.
     const cards = Array.isArray(input?.cards) ? CARD_SHAPES.filter((shape) => input.cards.includes(shape)) : []
     const teaser = TEASER_MODES.includes(input?.teaser) ? input.teaser : null
@@ -403,7 +424,14 @@ export function createApp({ config, storage, db, mail, log = console }) {
       }
     }
 
+    // What the plans are. The same for everyone, so no sign-in is needed.
+    if (resource === 'plans' && parts.length === 1 && method === 'GET') return sendJson(response, 200, { plans: planList(), billing: billing.enabled, signupOpen: config.signupOpen })
+
     const user = await accounts.userFor(request)
+    if (resource === 'billing' && parts.length === 2 && method === 'POST') {
+      if (id === 'checkout') return sendJson(response, 200, await billing.checkout(user, (await jsonOf(request))?.plan))
+      if (id === 'portal') return sendJson(response, 200, await billing.portal(user))
+    }
     if (resource === 'account' && parts.length === 1 && method === 'GET') return sendJson(response, 200, { account: await accountOf(user) })
     if (resource === 'tours' && parts.length === 1 && method === 'GET') return listTours(request, response, user)
     if (resource === 'tours' && parts.length === 1 && method === 'POST') return startUpload(request, response, user)
@@ -439,6 +467,12 @@ export function createApp({ config, storage, db, mail, log = console }) {
     const [id, ...rest] = parts
     const meta = TOUR_ID.test(id || '') ? await liveTour(id) : null
     if (!meta) throw new Refused('This tour is not available.', 404)
+    if (meta.offline) {
+      // Said plainly to someone who opened the link or a page it is embedded
+      // in. Nothing about why, which is between the owner and Showround.
+      if (parts.length > 2 || /\.(jpg|json|js|css)$/.test(parts.at(-1) || '')) throw new Refused('This tour is not available.', 404)
+      return send(response, 404, OFFLINE_PAGE, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' })
+    }
 
     // /t/<id> without its closing slash would resolve the player's files
     // against the wrong folder.
@@ -547,6 +581,12 @@ export function createApp({ config, storage, db, mail, log = console }) {
         if (config.apiHost && host !== config.apiHost) throw new Refused('Not found.', 404)
         return await handleApi(request, response, parts.slice(1))
       }
+      // Stripe telling this server that a subscription has changed. It
+      // carries no session: what proves it is its signature.
+      if (parts.length === 2 && parts[0] === 'webhooks' && parts[1] === 'stripe' && request.method === 'POST') {
+        await billing.webhook(await bodyOf(request, 512 * 1024), request.headers['stripe-signature'])
+        return sendJson(response, 200, { received: true })
+      }
       if (parts[0] === 't') {
         if (config.apiHost && toursHost && host !== toursHost) throw new Refused('Not found.', 404)
         return await handleTour(request, response, parts.slice(1), url.pathname.endsWith('/'), url.searchParams)
@@ -562,5 +602,7 @@ export function createApp({ config, storage, db, mail, log = console }) {
   }
   // Sets up the owner's account. Called once before the server listens.
   handle.ready = () => accounts.ready()
+  // Ends trials and unpaid plans, warns and deletes (see billing.js).
+  handle.sweep = (now) => billing.sweep(now)
   return handle
 }

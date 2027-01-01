@@ -184,3 +184,60 @@ on the `TOURS_ORIGIN` host only, for when the two are given separate domains.
 `test/bucket.test.mjs` runs the bucket code against a stand-in on the same
 machine. Publishing to a real Sevalla bucket was checked by hand on 1 January
 2027, when the server first went live at `tours.showround.app`.
+
+## Paying (Stripe)
+
+Subscriptions are off until `STRIPE_SECRET_KEY` is set; until then accounts
+are put on plans by hand from the admin page. The code is in `billing.js`.
+
+Showround never sees a card. Choosing a plan in the Publish dialog sends the
+person to Stripe's checkout page; "Manage billing" sends them to Stripe's
+billing page. Stripe then tells this server what happened, at
+`POST /webhooks/stripe`. Each message is checked against
+`STRIPE_WEBHOOK_SECRET`, applied once, and never taken on trust: the
+subscription is read back from Stripe before anything changes.
+
+**The Stripe account sells other products too.** Showround keeps to itself:
+
+- checkouts it starts are marked `metadata.app = showround`, and a completed
+  checkout without that mark is ignored;
+- a subscription is acted on only if its price is one of the three named in
+  `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_STUDIO` and `STRIPE_PRICE_AGENCY`;
+- the billing page uses Showround's own portal configuration
+  (`STRIPE_PORTAL_CONFIG`), so it offers those three plans and nothing else.
+
+Prices are before VAT. Checkout turns on Stripe Tax (`automatic_tax`), which
+adds VAT where it is due, and lets a business enter its VAT number.
+`STRIPE_TAX=0` turns that off. The figures the editor and landing page show
+come from `PLANS` in `accounts.js` and must match the prices made in Stripe.
+
+| Setting | What it is |
+| --- | --- |
+| `STRIPE_SECRET_KEY` | A restricted or secret key. Production refuses a test key unless `STRIPE_TEST_MODE=1`. |
+| `STRIPE_WEBHOOK_SECRET` | The signing secret (`whsec_...`) of the webhook endpoint. |
+| `STRIPE_PRICE_STARTER`, `_STUDIO`, `_AGENCY` | The id (`price_...`) of each plan's monthly price. |
+| `STRIPE_PORTAL_CONFIG` | The id (`bpc_...`) of Showround's customer portal configuration. |
+
+The webhook endpoint needs these events: `checkout.session.completed`,
+`customer.subscription.created`, `customer.subscription.updated`,
+`customer.subscription.deleted`.
+
+### When paying stops
+
+| What happens | Result |
+| --- | --- |
+| A payment fails | Tours stay online for 14 days while Stripe retries. |
+| Still unpaid after 14 days, or the subscription is cancelled and its paid time runs out | Tours go offline. Nothing is deleted. Visitors see "This tour is not available at the moment." |
+| A free trial ends without a subscription | The same, from the day the trial ended. |
+| 90 days offline | Tours are deleted, after an email a week before and another the day before. |
+
+Subscribing again before day 90 brings the tours back at the same links. An
+account the owner put on a plan by hand has no subscription and never lapses;
+setting a plan by hand also brings a lapsed account back. The clock that does
+this (`sweep` in `billing.js`) runs when the server starts and every hour.
+
+### Branding
+
+A hosted tour's branding follows the plan: the Showround logo on the trial
+and Starter, the plain credit line on Studio and Agency. Only the owner
+chooses tour by tour. Whatever the editor sends, the server decides.

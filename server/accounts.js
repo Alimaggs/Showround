@@ -26,9 +26,12 @@ const TRIAL_DAYS = 14
 export const PLANS = {
   owner: { label: 'Owner', tours: Infinity, scenes: null, plainBranding: true },
   trial: { label: 'Free trial', tours: 1, scenes: 5, plainBranding: false },
-  starter: { label: 'Starter', tours: 3, scenes: null, plainBranding: false },
-  studio: { label: 'Studio', tours: 15, scenes: null, plainBranding: true },
-  agency: { label: 'Agency', tours: 50, scenes: null, plainBranding: true },
+  // price is pounds a month, before VAT. It is what the editor shows; what is
+  // charged is the Stripe price named in STRIPE_PRICE_STARTER and so on, which
+  // must be set to match.
+  starter: { label: 'Starter', tours: 3, scenes: null, plainBranding: false, price: 15 },
+  studio: { label: 'Studio', tours: 15, scenes: null, plainBranding: true, price: 29 },
+  agency: { label: 'Agency', tours: 50, scenes: null, plainBranding: true, price: 59 },
 }
 
 // The plans one person can put another on. Nobody is made an owner from the
@@ -172,7 +175,11 @@ export function createAccounts({ db, mail, config, log = console }) {
       let changed = user
       if (plan !== undefined) {
         if (!GIVEN_PLANS.includes(plan)) throw new Refused('Choose a plan for the account.')
-        changed = await db.setPlan(user.id, plan, plan === 'trial' ? user.trialEndsAt : null)
+        // A trial that had already run out is given afresh, and a plan set
+        // by hand brings an account that had lapsed back.
+        const ended = user.trialEndsAt && new Date(user.trialEndsAt) < new Date()
+        changed = await db.setPlan(user.id, plan, plan === 'trial' ? (ended || !user.trialEndsAt ? trialEnd() : user.trialEndsAt) : null)
+        changed = await db.updateBilling(user.id, { lapsedAt: null, lapseNotice: null, pastDueSince: null })
       }
       if (disabled !== undefined) changed = await db.setDisabled(user.id, disabled === true)
       return changed

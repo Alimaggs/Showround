@@ -8,7 +8,7 @@ import { defaultTheme, inkFor, normalizeHex, pinStyle, presetColors, themeFrom }
 import { compressedFrom, parseTourZip, refFrom, refsFrom, viewFrom, viewLimitFrom } from './tour-format.js'
 import { deleteMedia, loadProject, putMedia, saveProject } from './project-store.js'
 import { compressPhoto, exportSizes, formatBytes, jpegNameFor, republishedPhoto } from './compress-photo.js'
-import { deleteTour, fetchAccount, listTours, publishEnabled, publishTour, requestSignInLink, signInWithLink, signOut, storedSession } from './publish.js'
+import { deleteTour, fetchAccount, fetchPlans, listTours, openBilling, publishEnabled, startCheckout, publishTour, requestSignInLink, signInWithLink, signOut, storedSession } from './publish.js'
 import { buttonCode, buttonStyles, cardCode, defaultShare, shareOptions, teaserAddress, teaserCode } from './share-code.js'
 import { cardShapes, renderTourCards, renderTourStrip } from './tour-card.js'
 import { currentRelease, releases } from './changelog.js'
@@ -331,7 +331,7 @@ document.querySelector('#app').innerHTML = `
         <label class="toggle-row"><input type="checkbox" id="show-refs"> <span>Show reference numbers</span></label>
         <small class="field-hint">Every scene has a short reference, such as K47, that a client can quote in their notes. When this is on it appears in the Scenes list and in tours you export. Turn it off before exporting the finished tour.</small>
       </div>
-      <div class="theme-field settings-refs">
+      <div class="theme-field settings-refs" data-owner-only hidden>
         <span class="pin-field-title">Branding</span>
         <label class="toggle-row"><input type="checkbox" id="settings-plain-branding" data-plain-branding> <span>Hide Showround branding</span></label>
         <small class="field-hint">Replaces the Showround logo on exported tours with one small line: ${plainCredit}.</small>
@@ -360,7 +360,7 @@ document.querySelector('#app').innerHTML = `
         <div><dt>Full quality</dt><dd id="size-full"></dd></div>
         <div><dt>Compressed</dt><dd id="size-compressed"></dd></div>
       </dl>
-      <div class="export-option">
+      <div class="export-option" data-owner-only hidden>
         <label class="toggle-row"><input type="checkbox" id="compress-plain-branding" data-plain-branding> <span>Hide Showround branding</span></label>
         <small class="field-hint">Replaces the Showround logo on exported tours with one small line: ${plainCredit}.</small>
       </div>
@@ -378,22 +378,36 @@ document.querySelector('#app').innerHTML = `
       <h2>Publish this tour</h2>
       <p>Hosts the tour and gives you a link to share. Photos are saved again for the web, with camera and location details removed.</p>
       <div class="signin" id="publish-signin" hidden>
+        <ul class="publish-pitch">
+          <li>A link to share and code to embed, with nothing to upload to your own website</li>
+          <li>Buttons, photo cards and a moving preview that open the tour</li>
+          <li>Update a tour and everywhere it is shared shows the new version</li>
+        </ul>
+        <p class="trial-offer" id="trial-offer" hidden><strong>Try it free for 14 days.</strong> One tour of up to five scenes, and no card needed. Enter your email to start.</p>
         <label>Your email address<input id="signin-email" type="email" autocomplete="email" spellcheck="false"></label>
-        <button class="button primary" type="button" id="send-signin-link">Email me a sign-in link</button>
+        <button class="button publish" type="button" id="send-signin-link">Email me a sign-in link</button>
         <small class="field-hint">There is no password. You are emailed a link, and opening it on this device signs you in.</small>
+        <small class="field-hint" id="plans-from" hidden></small>
       </div>
       <div class="account-line" id="publish-account" hidden>
         <span id="account-summary"></span>
         <a class="text-button" id="manage-accounts" href="../admin/" target="_blank" rel="noopener" hidden>Accounts</a>
         <button class="text-button" type="button" id="sign-out">Sign out</button>
       </div>
+      <div class="plan-panel" id="plan-panel" hidden>
+        <strong id="plan-headline"></strong>
+        <span id="plan-detail"></span>
+        <div class="plan-choices" id="plan-choices"></div>
+        <button class="button secondary" type="button" id="manage-billing" hidden>Manage billing</button>
+        <small class="field-hint" id="plan-footnote"></small>
+      </div>
       <div id="publish-fields">
       <label>Publish as<select id="publish-target"><option value="">A new tour</option></select></label>
       <small class="field-hint publish-target-hint" id="publish-target-hint"></small>
-      <div class="export-option">
+      <div class="export-option" data-owner-only hidden>
         <label class="toggle-row"><input type="checkbox" id="publish-plain-branding" data-plain-branding> <span>Hide Showround branding</span></label>
-        <small class="field-hint" id="publish-branding-hint" hidden>Hiding Showround branding comes with the Studio and Agency plans.</small>
       </div>
+      <small class="field-hint" id="publish-branding-hint" hidden></small>
       <label>Photo for links and previews<select id="card-source"></select></label>
       <small class="field-hint publish-target-hint">A picture of the tour, used on the photo card for your website and when the link is shared. To choose it, turn a scene to face what you want before you open Publish.</small>
       <p class="dialog-note" id="publish-size-note"></p>
@@ -1971,7 +1985,7 @@ function tourManifest(scenes, compressed) {
     ...(state.entryView ? { entryView: state.entryView } : {}),
     ...(compressed ? { compressed } : {}),
     ...(state.showRefs ? { showRefs: true } : {}),
-    ...(state.plainBranding ? { branding: 'minimal' } : {}),
+    ...(plainBrandingOn() ? { branding: 'minimal' } : {}),
     ...(state.retiredRefs.length ? { retiredRefs: state.retiredRefs } : {}),
     scenes,
   }
@@ -2018,8 +2032,8 @@ async function exportTour(size = null) {
     const manifest = tourManifest(exportedScenes, compressed)
 
     const iconPaths = Object.fromEntries(Object.entries(pinIcons).map(([name, icon]) => [name, icon.path]))
-    zip.file('index.html', state.plainBranding ? withPlainBranding(playerHtml) : playerHtml)
-    zip.file('embed.html', state.plainBranding ? withPlainBranding(embedHtml) : embedHtml)
+    zip.file('index.html', plainBrandingOn() ? withPlainBranding(playerHtml) : playerHtml)
+    zip.file('embed.html', plainBrandingOn() ? withPlainBranding(embedHtml) : embedHtml)
     zip.file('styles.css', playerStyles)
     zip.file('player.js', playerScript.replace('__PIN_ICONS__', JSON.stringify(iconPaths)))
     zip.file('three.module.js', threeSource)
@@ -2055,6 +2069,98 @@ let publishing = false
 
 // The account signed in on this browser, or null.
 let account = null
+// The plans on offer, and whether sign-up and subscriptions are open.
+let offer = null
+
+// Swapping the Showround logo for the plain credit line is the owner's
+// choice alone. For everyone else a hosted tour's branding follows the plan,
+// and a tour exported to host yourself keeps the logo.
+const plainBrandingOn = () => state.plainBranding && account?.owner === true
+
+const daysUntil = (value) => Math.max(0, Math.ceil((new Date(value) - Date.now()) / 86400000))
+const longDate = (value) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+
+// The part of the Publish dialog about the plan: what the account is on,
+// and how to subscribe, upgrade or manage it.
+function renderPlanPanel() {
+  const panel = $('#plan-panel')
+  const billing = account?.billing
+  panel.hidden = !account || account.owner || !billing?.enabled
+  if (panel.hidden) return
+
+  const paying = billing.status === 'active' || billing.status === 'past_due'
+  const trialOver = account.trialEndsAt && new Date(account.trialEndsAt) < new Date()
+  const toursLine = account.maxTours ? `${account.tours} of ${plural(account.maxTours, 'tour')} published.` : ''
+  let headline
+  let detail
+  if (billing.lapsed) {
+    headline = account.plan === 'trial' ? 'Your free trial has ended' : 'Your plan has ended'
+    detail = account.tours
+      ? `Your published ${account.tours === 1 ? 'tour is' : 'tours are'} offline. Subscribe by ${longDate(billing.deletesOn)} and ${account.tours === 1 ? 'it comes' : 'they come'} straight back at the same ${account.tours === 1 ? 'link' : 'links'}. After that ${account.tours === 1 ? 'it is' : 'they are'} deleted.`
+      : 'Choose a plan to publish tours.'
+  } else if (billing.pastDue) {
+    headline = 'Your last payment did not go through'
+    detail = 'Your tours are still online. Update your card within 14 days to keep them that way.'
+  } else if (account.plan === 'trial') {
+    const days = account.trialEndsAt ? daysUntil(account.trialEndsAt) : 14
+    headline = trialOver ? 'Your free trial has ended' : `Free trial: ${days === 1 ? '1 day' : `${days} days`} left`
+    detail = `The trial hosts 1 tour of up to ${account.maxScenes} scenes. Subscribe to keep your tour online and publish more.`
+  } else {
+    headline = `${account.planLabel} plan`
+    detail = [toursLine, paying && billing.paidUntil ? `Renews ${longDate(billing.paidUntil)}.` : ''].filter(Boolean).join(' ')
+  }
+  panel.classList.toggle('urgent', Boolean(billing.lapsed || billing.pastDue || trialOver))
+  $('#plan-headline').textContent = headline
+  $('#plan-detail').textContent = detail
+
+  const choices = $('#plan-choices')
+  const plans = paying ? [] : (offer?.plans || []).filter((plan) => plan.price > 0)
+  choices.hidden = !plans.length
+  choices.innerHTML = plans.map((plan) => `
+    <button class="plan-choice${plan.key === 'studio' ? ' featured' : ''}" type="button" data-plan="${escapeAttr(plan.key)}">
+      <span class="plan-name">${escapeHtml(plan.label)}</span>
+      <span class="plan-price">£${Number(plan.price)}<small> + VAT a month</small></span>
+      <span class="plan-includes">${Number(plan.tours)} hosted tours${plan.plainBranding ? ', no Showround logo' : ''}</span>
+    </button>`).join('')
+  $('#manage-billing').hidden = !billing.canManage || !paying
+  $('#manage-billing').textContent = billing.pastDue ? 'Update your card' : account.plan === 'agency' ? 'Manage billing' : 'Upgrade or manage billing'
+  $('#plan-footnote').textContent = plans.length ? 'Payment is taken by Stripe. Cancel at any time.' : ''
+  $('#plan-footnote').hidden = !plans.length
+}
+
+// Both send the person to a page on Stripe. The tour is saved in this
+// browser, so it is here when they come back.
+async function leaveForStripe(button, address) {
+  button.disabled = true
+  try {
+    const url = await address()
+    if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(url)) throw new Error('That page could not be opened.')
+    await saveNow()
+    location.href = url
+  } catch (error) {
+    button.disabled = false
+    publishProblem(error)
+  }
+}
+
+// Back from paying. Stripe tells the server separately, which can take a
+// few seconds, so the account is asked for until it shows the plan.
+async function returnFromCheckout() {
+  if (!publishEnabled || new URLSearchParams(location.search).get('billing') !== 'done') return
+  history.replaceState(null, '', location.pathname + location.hash)
+  if (!storedSession()) return
+  notify('Thank you. Setting up your plan…')
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    try { account = await fetchAccount() } catch { return }
+    if (account.billing?.status === 'active') {
+      notify(`You are on the ${account.planLabel} plan`)
+      if (state.scenes.length) openPublishDialog()
+      return
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+  }
+  notify('Your payment is still being confirmed. Open Publish in a moment to see your plan.')
+}
 
 function setPublishStatus(message, problem = false) {
   const status = $('#publish-status')
@@ -2074,6 +2180,13 @@ function renderAccount() {
   $('#published-tours').hidden = !signedIn
   $('#manage-accounts').hidden = !account?.owner
   $('#confirm-publish').hidden = !signedIn
+  document.querySelectorAll('[data-owner-only]').forEach((element) => { element.hidden = !account?.owner })
+  $('#trial-offer').hidden = !offer?.signupOpen
+  $('#send-signin-link').textContent = offer?.signupOpen ? 'Start free, or sign in' : 'Email me a sign-in link'
+  const cheapest = (offer?.plans || []).filter((plan) => plan.price > 0).sort((a, b) => a.price - b.price)[0]
+  $('#plans-from').hidden = !offer?.billing || !cheapest
+  if (cheapest) $('#plans-from').textContent = `Plans from £${cheapest.price} + VAT a month after the trial. Building and exporting tours stays free.`
+  renderPlanPanel()
   if (!signedIn) {
     $('#publish-result').hidden = true
     return
@@ -2088,9 +2201,11 @@ function renderAccount() {
     account.trialEndsAt ? (trialOver ? 'trial ended' : `ends ${shortDate(account.trialEndsAt)}`) : '',
   ].filter(Boolean).join(' · ')
 
-  const plain = $('#publish-plain-branding')
-  plain.disabled = !account.plainBranding
-  $('#publish-branding-hint').hidden = account.plainBranding
+  const hint = $('#publish-branding-hint')
+  hint.hidden = account.owner
+  hint.textContent = account.plainBranding
+    ? `Your plan swaps the Showround logo on hosted tours for one small line: ${plainCredit.replace(/<[^>]+>/g, '')}.`
+    : 'Hosted tours carry the Showround logo. The Studio and Agency plans swap it for one small credit line.'
   updatePublishNote()
 }
 
@@ -2101,10 +2216,11 @@ function updatePublishNote() {
   const trialOver = account?.trialEndsAt && new Date(account.trialEndsAt) < new Date()
   $('#publish-size-note').textContent = videos.length
     ? `Hosted tours are photos only for now. Remove the ${videos.length === 1 ? 'video scene' : `${videos.length} video scenes`} to publish this tour, or export it and host it yourself.`
+    : account?.billing?.lapsed ? 'Choose a plan above to publish and to bring your tours back online.'
     : trialOver ? 'Your free trial has ended, so nothing more can be published with it.'
       : tooMany ? `${account.planLabel === 'Free trial' ? 'The free trial' : 'Your plan'} hosts tours of up to ${account.maxScenes} scenes. This tour has ${state.scenes.length}.`
         : `Photos are published at the ${exportSizes[state.exportSize].label} size, ${exportSizes[state.exportSize].maxWidth} pixels wide. Choose the size under Compress and export.`
-  $('#confirm-publish').disabled = Boolean(videos.length) || Boolean(tooMany) || Boolean(trialOver) || publishing
+  $('#confirm-publish').disabled = Boolean(videos.length) || Boolean(tooMany) || Boolean(trialOver) || Boolean(account?.billing?.lapsed) || publishing
 }
 
 async function sendSignInLink() {
@@ -2118,7 +2234,9 @@ async function sendSignInLink() {
   button.disabled = true
   try {
     await requestSignInLink(email)
-    setPublishStatus(`If ${email} has a Showround account, a sign-in link is on its way. Open it on this device. It works for 20 minutes.`)
+    setPublishStatus(offer?.signupOpen
+      ? `A sign-in link is on its way to ${email}. Open it on this device. It works for 20 minutes.`
+      : `If ${email} has a Showround account, a sign-in link is on its way. Open it on this device. It works for 20 minutes.`)
   } catch (error) {
     setPublishStatus(error.message, true)
   } finally {
@@ -2196,6 +2314,7 @@ function publishProblem(error) {
 }
 
 async function refreshPublishedTours() {
+  if (!offer && publishEnabled) fetchPlans().then((value) => { offer = value; renderAccount() }).catch(() => {})
   if (!storedSession()) {
     account = null
     publishedTours = []
@@ -2643,6 +2762,11 @@ function bindEvents() {
   $('#confirm-publish').addEventListener('click', runPublish)
   $('#publish-target').addEventListener('change', updatePublishTarget)
   $('#send-signin-link').addEventListener('click', sendSignInLink)
+  $('#plan-choices').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-plan]')
+    if (button) leaveForStripe(button, () => startCheckout(button.dataset.plan))
+  })
+  $('#manage-billing').addEventListener('click', (event) => leaveForStripe(event.currentTarget, openBilling))
   // Enter in this field would otherwise close the dialog.
   $('#signin-email').addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return
@@ -2836,5 +2960,11 @@ bindEvents()
 refreshWhatsNewBadge()
 renderScenes()
 renderInspectorOverview()
+// The tour is restored first, so that signing in or coming back from paying
+// finds it open. Then who is signed in, which decides what Settings offers.
 restoreProject()
 signInFromLink()
+  .then(() => returnFromCheckout())
+  .then(() => { if (publishEnabled && storedSession() && !account) return refreshPublishedTours() })
+  .then(() => renderAccount())
+  .catch(() => {})

@@ -37,6 +37,7 @@
       <nav class="bar-links" aria-label="On this page">
         <a href="#who">Who it's for</a>
         <a href="#how">How it works</a>
+        <a href="#pricing" data-hosting hidden>Pricing</a>
         <a href="#questions">Questions</a>
       </nav>
       <a class="button primary" href="./app/">Open the editor</a>
@@ -61,7 +62,8 @@
           <a class="button primary large" href="./app/">Open the editor</a>
           <a class="button ghost large" href="#demo">Try the demo</a>
         </div>
-        <p class="footnote">No account. Nothing to install. Your photos stay on your computer.</p>
+        <p class="footnote" data-hosting-off>No account. Nothing to install. Your photos stay on your computer.</p>
+        <p class="footnote" data-hosting hidden>Free to build, with no account and nothing to install. Hosting is optional.</p>
       </section>
 
       <section class="demo" id="demo" data-reveal>
@@ -225,6 +227,15 @@
         </figure>
       </section>
 
+      <!-- Shown by landing.js once the publishing server says subscriptions
+           are open. The prices are filled in from the server's own list. -->
+      <section class="pricing" id="pricing" data-hosting hidden>
+        <h2 data-reveal>Free to build. Subscribe to host.</h2>
+        <p class="pricing-lede" data-reveal>Building a tour and exporting it to your own website costs nothing. If you would rather not deal with web hosting, we host it for you: press Publish and you get a link, embed code and buttons for your site.</p>
+        <div class="pricing-grid" id="pricing-grid" data-reveal></div>
+        <p class="pricing-note" data-reveal>Every plan starts with a 14-day free trial: one tour of up to five scenes, no card needed. Prices are per month, plus VAT. Cancel at any time.</p>
+      </section>
+
       <section class="questions" id="questions">
         <h2 data-reveal>Questions people ask</h2>
         <div class="faq">
@@ -234,11 +245,13 @@
           </details>
           <details data-reveal>
             <summary>Does it cost anything?</summary>
-            <p>Not at the moment, and there's no account to create.</p>
+            <p data-hosting-off>Not at the moment, and there's no account to create.</p>
+            <p data-hosting hidden>Building tours and exporting them to your own website is free, with no account. Having us host a tour is a monthly subscription, <a href="#pricing">from <span data-from-price>£15</span> plus VAT</a>, and you can try it free for 14 days.</p>
           </details>
           <details data-reveal>
             <summary>Where do my photos go?</summary>
             <p>Nowhere. The editor runs in your browser, so your files stay on your computer. When you export, you get a folder to upload to your own web host.</p>
+            <p data-hosting hidden>The one exception is if you choose to publish a tour with our hosting. Then web-sized copies of its photos are uploaded, with camera and location details removed.</p>
           </details>
           <details data-reveal>
             <summary>Can I change a tour after I've made it?</summary>

@@ -80,6 +80,14 @@ export async function signOut() {
 
 export const fetchAccount = async () => (await call('/account')).account
 
+// ---- paying ----
+
+// The plans and their prices, and whether sign-up and subscriptions are open.
+export const fetchPlans = () => call('/plans')
+// Each answers with the address of a page on Stripe to send the person to.
+export const startCheckout = async (plan) => (await call('/billing/checkout', sending('POST', { plan }))).url
+export const openBilling = async () => (await call('/billing/portal', { method: 'POST' })).url
+
 // ---- Other people's accounts, for the owner ----
 
 export const listAccounts = () => call('/admin/users')

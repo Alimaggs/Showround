@@ -35,10 +35,12 @@ export async function startServer(env = {}) {
   const listen = async (settings = config) => {
     const app = createApp({ config: settings, storage, db, mail, log: { error() {}, log() {} } })
     await app.ready()
+    sweep = app.sweep
     const server = http.createServer(app)
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
     return server
   }
+  let sweep
   const server = await listen()
   const base = `http://127.0.0.1:${server.address().port}`
 
@@ -66,7 +68,7 @@ export async function startServer(env = {}) {
   }
 
   return {
-    base, config, db, storage, mailbox, call, linkFor, signIn, listen, directory, usualLinkRequests, databaseUrl: postgres.url,
+    base, config, db, storage, mailbox, call, linkFor, signIn, listen, directory, sweep: (now) => sweep(now), usualLinkRequests, databaseUrl: postgres.url,
     async stop() {
       server.closeAllConnections()
       await new Promise((resolve) => server.close(resolve))
