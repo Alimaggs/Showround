@@ -113,6 +113,20 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .button svg { width: 17px; }
 .icon-button { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 8px; background: #fff; display: grid; place-items: center; cursor: pointer; }
 .icon-button:hover { background: #f7f8f7; }
+.account-button { position: relative; }
+.account-button svg { width: 19px; }
+.account-button.signed-in { border-color: #f3b98f; background: #fff6ef; color: #b64806; }
+.account-button.signed-in::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border-radius: 50%; background: #2fae6a; border: 2px solid #fff6ef; }
+.account-facts { display: grid; gap: 0; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 12px; }
+.account-facts div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 13px; }
+.account-facts div + div { border-top: 1px solid var(--line); }
+.account-facts dt { color: #7a8580; }
+.account-facts dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+#account-body { display: grid; gap: 10px; }
+#account-body > p { margin: 0; }
+#account-body .button { justify-self: start; text-decoration: none; }
+dialog .account-prompt { color: var(--ink); font-size: 12px; font-weight: 600; }
+.button.danger-text { color: #b3361c; margin-right: auto; }
 .icon-button.compact { width: 32px; height: 32px; }
 .icon-button.compact svg { width: 17px; }
 

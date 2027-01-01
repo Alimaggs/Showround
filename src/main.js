@@ -109,6 +109,7 @@ document.querySelector('#app').innerHTML = `
       <button class="button secondary" id="backup-tour" title="Export the tour at full quality, to keep or to carry on editing later">${icons.export} Back up</button>
       <button class="button ${publishEnabled ? 'secondary' : 'primary'}" id="compress-tour" title="Export a smaller copy of the tour for your website">${icons.shrink} Compress and export</button>
       <button class="button publish" id="publish-tour" title="Host the tour and get a link to share" ${publishEnabled ? '' : 'hidden'}>${icons.publish} Publish</button>
+      <button class="icon-button account-button" id="account-button" aria-label="Sign in" title="Sign in" ${publishEnabled ? '' : 'hidden'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg></button>
       <button class="icon-button whats-new-button" id="whats-new" aria-label="What's new in Showround">${icons.megaphone}</button>
       <button class="icon-button" id="tour-settings" aria-label="Tour settings">${icons.settings}</button>
     </div>
@@ -289,6 +290,18 @@ document.querySelector('#app').innerHTML = `
       <div class="dialog-actions">
         <button class="button secondary" value="cancel">Close</button>
         <button class="button primary" id="copy-embed" value="default">Copy code</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="account-dialog">
+    <form method="dialog">
+      <div class="dialog-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.500 7.5-5.5s6.3 1.9 7.5 5.5"/></svg></div>
+      <h2 id="account-title">Your account</h2>
+      <div id="account-body"></div>
+      <p class="publish-status" id="account-status" hidden></p>
+      <div class="dialog-actions">
+        <button class="button secondary danger-text" type="button" id="account-sign-out" hidden>Sign out</button>
+        <button class="button secondary" value="cancel">Close</button>
       </div>
     </form>
   </dialog>
@@ -2130,7 +2143,7 @@ function renderPlanPanel() {
 
 // Both send the person to a page on Stripe. The tour is saved in this
 // browser, so it is here when they come back.
-async function leaveForStripe(button, address) {
+async function leaveForStripe(button, address, problem = publishProblem) {
   button.disabled = true
   try {
     const url = await address()
@@ -2139,8 +2152,112 @@ async function leaveForStripe(button, address) {
     location.href = url
   } catch (error) {
     button.disabled = false
-    publishProblem(error)
+    problem(error)
   }
+}
+
+// ---- the account dialog ----
+// Signing in and out, and what the account is on, without going through
+// Publish. It shows the same account the Publish dialog does.
+
+function setAccountStatus(message, problem = false) {
+  const status = $('#account-status')
+  status.hidden = !message
+  status.textContent = message
+  status.classList.toggle('problem', problem)
+}
+
+function renderAccountButton() {
+  const button = $('#account-button')
+  const label = account ? `Account: ${account.email}` : 'Sign in'
+  button.classList.toggle('signed-in', Boolean(account))
+  button.setAttribute('aria-label', label)
+  button.title = label
+}
+
+function renderAccountDialog() {
+  renderAccountButton()
+  const body = $('#account-body')
+  $('#account-sign-out').hidden = !account
+  if (!account) {
+    $('#account-title').textContent = offer?.signupOpen ? 'Sign in or start free' : 'Sign in'
+    body.innerHTML = `
+      <p>You only need an account to have Showround host your tours. Building and exporting them needs none.</p>
+      ${offer?.signupOpen ? '<p class="trial-offer"><strong>Try hosting free for 14 days.</strong> One tour of up to five scenes, and no card needed.</p>' : ''}
+      <div class="signin">
+        <label>Your email address<input id="account-email" type="email" autocomplete="email" spellcheck="false"></label>
+        <button class="button publish" type="button" id="account-send-link">${offer?.signupOpen ? 'Start free, or sign in' : 'Email me a sign-in link'}</button>
+        <small class="field-hint">There is no password. You are emailed a link, and opening it on this device signs you in.</small>
+      </div>`
+    return
+  }
+
+  const billing = account.billing || {}
+  const paying = billing.status === 'active' || billing.status === 'past_due'
+  const trialOver = account.trialEndsAt && new Date(account.trialEndsAt) < new Date()
+  const rows = [
+    ['Signed in as', account.email],
+    ['Plan', account.planLabel + (billing.lapsed ? ' (ended)' : billing.pastDue ? ' (payment failed)' : '')],
+    ['Hosted tours', account.maxTours ? `${account.tours} of ${account.maxTours}` : String(account.tours)],
+    account.plan === 'trial' && account.trialEndsAt ? ['Trial', trialOver ? 'Ended' : `Ends ${longDate(account.trialEndsAt)}`] : null,
+    paying && billing.paidUntil ? ['Next payment', longDate(billing.paidUntil)] : null,
+    billing.lapsed && account.tours ? ['Tours deleted on', longDate(billing.deletesOn)] : null,
+    account.owner ? null : ['Branding on hosted tours', account.plainBranding ? 'One small credit line' : 'Showround logo'],
+  ].filter(Boolean)
+  const plans = !account.owner && billing.enabled && !paying ? (offer?.plans || []).filter((plan) => plan.price > 0) : []
+  $('#account-title').textContent = 'Your account'
+  body.innerHTML = `
+    <dl class="account-facts">${rows.map(([name, value]) => `<div><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
+    ${plans.length ? `<p class="account-prompt">${billing.lapsed ? 'Choose a plan to bring your tours back online.' : 'Choose a plan to keep your tours online after the trial.'}</p>
+      <div class="plan-choices">${plans.map((plan) => `
+        <button class="plan-choice${plan.key === 'studio' ? ' featured' : ''}" type="button" data-plan="${escapeAttr(plan.key)}">
+          <span class="plan-name">${escapeHtml(plan.label)}</span>
+          <span class="plan-price">£${Number(plan.price)}<small> + VAT a month</small></span>
+          <span class="plan-includes">${Number(plan.tours)} hosted tours${plan.plainBranding ? ', no Showround logo' : ''}</span>
+        </button>`).join('')}</div>
+      <small class="field-hint">Payment is taken by Stripe. Cancel at any time.</small>` : ''}
+    ${billing.canManage && paying ? `<button class="button secondary" type="button" id="account-billing">${billing.pastDue ? 'Update your card' : 'Change plan, card or cancel'}</button>
+      <small class="field-hint">Opens your billing page on Stripe, where you can also download invoices.</small>` : ''}
+    ${account.owner ? '<a class="button secondary" href="../admin/" target="_blank" rel="noopener">Manage accounts</a>' : ''}`
+}
+
+async function openAccountDialog() {
+  setAccountStatus('')
+  renderAccountDialog()
+  $('#account-dialog').showModal()
+  // The offer decides what a signed-out person is shown, so it is waited for.
+  if (!offer && publishEnabled) offer = await fetchPlans().catch(() => null)
+  await refreshPublishedTours()
+  renderAccountDialog()
+}
+
+async function accountDialogClick(event) {
+  const problem = (error) => setAccountStatus(error.message, true)
+  if (event.target.closest('#account-send-link')) {
+    const email = $('#account-email').value.trim()
+    if (!email) {
+      setAccountStatus('Enter your email address.', true)
+      $('#account-email').focus()
+      return
+    }
+    const button = event.target.closest('#account-send-link')
+    button.disabled = true
+    try {
+      await requestSignInLink(email)
+      setAccountStatus(offer?.signupOpen
+        ? `A sign-in link is on its way to ${email}. Open it on this device. It works for 20 minutes.`
+        : `If ${email} has a Showround account, a sign-in link is on its way. Open it on this device. It works for 20 minutes.`)
+    } catch (error) {
+      problem(error)
+    } finally {
+      button.disabled = false
+    }
+    return
+  }
+  const plan = event.target.closest('[data-plan]')
+  if (plan) return leaveForStripe(plan, () => startCheckout(plan.dataset.plan), problem)
+  const manage = event.target.closest('#account-billing')
+  if (manage) return leaveForStripe(manage, openBilling, problem)
 }
 
 // Back from paying. Stripe tells the server separately, which can take a
@@ -2179,6 +2296,7 @@ function renderAccount() {
   $('#publish-fields').hidden = !signedIn
   $('#published-tours').hidden = !signedIn
   $('#manage-accounts').hidden = !account?.owner
+  renderAccountButton()
   $('#confirm-publish').hidden = !signedIn
   document.querySelectorAll('[data-owner-only]').forEach((element) => { element.hidden = !account?.owner })
   $('#trial-offer').hidden = !offer?.signupOpen
@@ -2772,6 +2890,22 @@ function bindEvents() {
     if (event.key !== 'Enter') return
     event.preventDefault()
     $('#send-signin-link').click()
+  })
+  $('#account-button').addEventListener('click', openAccountDialog)
+  $('#account-body').addEventListener('click', accountDialogClick)
+  $('#account-body').addEventListener('keydown', (event) => {
+    // Enter in the email box asks for the link, and does not close the dialog.
+    if (event.key === 'Enter' && event.target.id === 'account-email') {
+      event.preventDefault()
+      $('#account-send-link').click()
+    }
+  })
+  $('#account-sign-out').addEventListener('click', async () => {
+    await signOut()
+    notify('Signed out')
+    await refreshPublishedTours()
+    setAccountStatus('')
+    renderAccountDialog()
   })
   $('#sign-out').addEventListener('click', async () => {
     await signOut()

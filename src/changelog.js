@@ -7,6 +7,16 @@
 
 export const releases = [
   {
+    version: '0.21.0',
+    date: '2027-01-01',
+    title: 'An account button',
+    notes: [
+      'The person icon at the top right signs you in and out without opening Publish.',
+      'Signed in, it shows your plan, how many hosted tours you have used, and when your trial ends or your next payment is due.',
+      'From there you can choose a plan, or open your billing page to change plan, update your card, download invoices or cancel.',
+    ],
+  },
+  {
     version: '0.20.0',
     date: '2027-01-01',
     title: 'Branding now follows your hosting plan',

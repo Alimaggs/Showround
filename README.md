@@ -140,7 +140,9 @@ The editor shows a **Publish** button only when it is built with
 `VITE_PUBLISH_API` set to the server's address (`src/publish.js`). Without it
 nothing about the editor changes. Publishing needs an account: people sign in
 from the Publish dialog with a link sent to their email address, and each
-account's plan limits how many tours and scenes it can host. The owner manages
+account's plan limits how many tours and scenes it can host. The person icon
+in the editor's top bar opens the account: sign in or out, the plan, and the
+way to Stripe's billing page. The owner manages
 accounts at `/admin/`, a third page in the same build. Publishing saves every photo again through a
 canvas, at the size chosen under Compress and export, so what is uploaded is
 always a JPEG with no camera or location details, and the server removes them

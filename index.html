@@ -180,7 +180,8 @@
               <code>&lt;iframe src="…/embed.html"&gt;</code>
             </div>
             <h3>On your website in one paste</h3>
-            <p>Copy the embed code into a page, or host the exported folder yourself. A tour is a plain web page, so visitors don't install anything.</p>
+            <p data-hosting-off>Copy the embed code into a page, or host the exported folder yourself. A tour is a plain web page, so visitors don't install anything.</p>
+            <p data-hosting hidden>Let us host it and share the link, or export the folder and host it yourself. Either way a tour is a plain web page, so visitors don't install anything.</p>
           </article>
 
           <article class="tile tile-wide" data-reveal>
@@ -204,7 +205,8 @@
             </li>
             <li data-reveal>
               <h3>Share</h3>
-              <p>Export the tour and upload the folder to your web host, or paste the embed code into a page you already have.</p>
+              <p data-hosting-off>Export the tour and upload the folder to your web host, or paste the embed code into a page you already have.</p>
+              <p data-hosting hidden>Press Publish and we host it: you get a link to share and code to paste into your website. Or export the tour for free and upload the folder to your own web host.</p>
             </li>
           </ol>
           <a class="button primary large" href="./app/" data-reveal>Start building</a>
@@ -248,6 +250,14 @@
             <p data-hosting-off>Not at the moment, and there's no account to create.</p>
             <p data-hosting hidden>Building tours and exporting them to your own website is free, with no account. Having us host a tour is a monthly subscription, <a href="#pricing">from <span data-from-price>£15</span> plus VAT</a>, and you can try it free for 14 days.</p>
           </details>
+          <details data-reveal data-hosting hidden>
+            <summary>Do I need an account?</summary>
+            <p>Not to build, preview or export tours. You only need one if you want us to host a tour. There is no password: you enter your email and we send you a sign-in link. The person icon at the top of the editor signs you in and out, and shows your plan.</p>
+          </details>
+          <details data-reveal data-hosting hidden>
+            <summary>What happens if I stop paying for hosting?</summary>
+            <p>You can cancel at any time and your tours stay online until the end of the month you have paid for. After that they go offline, but nothing is deleted for 90 days, and we email you before it is. Subscribe again in that time and they come straight back at the same links. Tours in your editor and your backup files are never affected.</p>
+          </details>
           <details data-reveal>
             <summary>Where do my photos go?</summary>
             <p>Nowhere. The editor runs in your browser, so your files stay on your computer. When you export, you get a folder to upload to your own web host.</p>
@@ -255,7 +265,8 @@
           </details>
           <details data-reveal>
             <summary>Can I change a tour after I've made it?</summary>
-            <p>Yes. Keep the zip you exported, then use Import in the editor to open it again and carry on.</p>
+            <p>Yes. Keep the backup zip you exported, then use Import in the editor to open it again and carry on.</p>
+            <p data-hosting hidden>If we host the tour, publish it again as an update. Its link stays the same, so everywhere it is shared or embedded shows the new version.</p>
           </details>
           <details data-reveal>
             <summary>Do visitors need an app?</summary>
