@@ -132,6 +132,7 @@ h2, h3, p { margin: 0; }
 .scene-copy { min-width: 0; display: block; }
 .scene-copy strong, .scene-copy small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .scene-copy strong { font-size: 12px; margin-bottom: 5px; }
+.scene-ref { display: inline-block; margin-right: 6px; padding: 2px 5px; border-radius: 4px; background: #171b1c; color: #fff; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 10px; font-weight: 700; letter-spacing: .04em; line-height: 1.2; vertical-align: 1px; }
 .scene-copy small { font-size: 9px; color: #89928e; }
 
 .upload-card { border: 1px dashed #ccd4d0; border-radius: 10px; padding: 16px; background: #fafbfa; color: #69736f; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; min-height: 82px; margin-top: 8px; }
@@ -345,6 +346,9 @@ dialog p { color: #87918c; font-size: 11px; margin-bottom: 22px; }
 .size-summary dt { color: #65706b; }
 .size-summary dd { margin: 0; font-weight: 700; text-align: right; }
 dialog .dialog-note { margin: 12px 0 0; color: #7d8783; font-size: 10px; line-height: 1.5; }
+.settings-refs { padding-top: 16px; border-top: 1px solid var(--line); }
+dialog .toggle-row { display: flex; align-items: center; gap: 9px; margin: 0; color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer; }
+dialog .toggle-row input { flex: none; width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
 .settings-reset { padding-top: 16px; border-top: 1px solid var(--line); }
 .settings-reset .text-button { padding-left: 0; }
 .release-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }

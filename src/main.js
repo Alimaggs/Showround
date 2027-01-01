@@ -5,7 +5,7 @@ import threeCoreSource from '../node_modules/three/build/three.core.min.js?raw'
 import { embedHtml, exportReadme, playerHtml, playerScript, playerStyles } from './export-player.js'
 import { defaultHotspotIcon, defaultInfoIcon, pinIcons, pinIconSvg } from './pin-icons.js'
 import { defaultTheme, inkFor, normalizeHex, pinStyle, presetColors, themeFrom } from './pin-colors.js'
-import { compressedFrom, parseTourZip, viewFrom } from './tour-format.js'
+import { compressedFrom, parseTourZip, refFrom, refsFrom, viewFrom } from './tour-format.js'
 import { deleteMedia, loadProject, putMedia, saveProject } from './project-store.js'
 import { compressPhoto, exportSizes, formatBytes, jpegNameFor } from './compress-photo.js'
 import { currentRelease, releases } from './changelog.js'
@@ -54,6 +54,11 @@ const state = {
   // reduced copies rather than the originals. Null otherwise.
   compressed: null,
   exportSize: 'standard',
+  // Every scene has a reference whether or not they are on show. This only
+  // decides if the Scenes list and exported tours display them.
+  showRefs: false,
+  // References that belonged to deleted scenes and must not be issued again.
+  retiredRefs: [],
   pendingImport: null,
   renderer: null,
 }
@@ -282,6 +287,11 @@ document.querySelector('#app').innerHTML = `
           <input id="info-hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Info point colour hex code">
         </div>
       </div>
+      <div class="theme-field settings-refs">
+        <span class="pin-field-title">Reference numbers</span>
+        <label class="toggle-row"><input type="checkbox" id="show-refs"> <span>Show reference numbers</span></label>
+        <small class="field-hint">Every scene has a short reference, such as K47, that a client can quote in their notes. When this is on it appears in the Scenes list and in tours you export. Turn it off before exporting the finished tour.</small>
+      </div>
       <div class="theme-field settings-reset">
         <span class="pin-field-title">Start again</span>
         <button class="text-button" id="new-tour" type="button">Start a new tour</button>
@@ -468,6 +478,7 @@ function applyThemeColor(kind, value) {
 
 function openSettings() {
   renderThemeControls()
+  $('#show-refs').checked = state.showRefs
   $('#settings-dialog').showModal()
 }
 
@@ -600,6 +611,33 @@ function createThumbnail(file, url) {
   })
 }
 
+// Scene references, such as K47. Picked at random rather than counted up, so
+// a reference says nothing about order and never has to change when scenes
+// are moved. 24 letters by 90 numbers is 2,160 of them.
+const REF_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+
+function newRef() {
+  const taken = new Set([...state.scenes.map((scene) => scene.ref), ...state.retiredRefs])
+  for (let attempt = 0; attempt < 5000; attempt += 1) {
+    const ref = REF_LETTERS[Math.floor(Math.random() * REF_LETTERS.length)] + String(10 + Math.floor(Math.random() * 90))
+    if (!taken.has(ref)) return ref
+  }
+  // Only reachable once a tour has used almost every reference there is.
+  return null
+}
+
+// Gives a reference to any scene without a usable one: tours made before
+// references existed, and a second scene claiming a reference already taken.
+function ensureRefs() {
+  const seen = new Set()
+  state.scenes.forEach((scene) => {
+    scene.ref = refFrom(scene.ref)
+    if (scene.ref && seen.has(scene.ref)) scene.ref = null
+    if (scene.ref) seen.add(scene.ref)
+  })
+  state.scenes.forEach((scene) => { scene.ref ||= newRef() })
+}
+
 async function addFiles(files) {
   const media = [...files].filter((file) => file.type.startsWith('video/') || file.type.startsWith('image/'))
   if (!media.length) {
@@ -612,6 +650,7 @@ async function addFiles(files) {
     const kind = file.type.startsWith('image/') ? 'photo' : 'video'
     const scene = {
       id: uid(),
+      ref: newRef(),
       kind,
       name: file.name.replace(/\.[^.]+$/, ''),
       fileName: file.name,
@@ -658,7 +697,7 @@ function renderScenes() {
         <button class="scene-open" data-scene="${scene.id}">
           ${thumb}
           <span class="scene-copy">
-            <strong>${escapeHtml(scene.name)}</strong>
+            <strong>${state.showRefs && scene.ref ? `<span class="scene-ref">${scene.ref}</span>` : ''}${escapeHtml(scene.name)}</strong>
             ${meta}
           </span>
         </button>
@@ -770,6 +809,7 @@ function deleteScene(id) {
   const wasEntry = entrySceneId() === id
   state.renamingSceneId = null
   state.scenes.splice(index, 1)
+  if (scene.ref) state.retiredRefs.push(scene.ref)
   // A hotspot with nowhere to go is no use to a visitor, so links into the
   // deleted scene go with it.
   state.scenes.forEach((item) => {
@@ -843,6 +883,8 @@ function startNewTour() {
   state.entryView = null
   state.renamingSceneId = null
   state.compressed = null
+  state.showRefs = false
+  state.retiredRefs = []
   $('#project-name').value = state.projectName
   $('#settings-dialog').close()
   showEmptyStage()
@@ -1546,6 +1588,7 @@ async function readTourZip(file) {
     const media = new File([blob], scene.fileName, { type: blob.type || mimeForFile(scene.fileName) })
     scenes.push({
       id: scene.id || uid(),
+      ref: scene.ref,
       kind: scene.kind,
       name: scene.name,
       fileName: scene.fileName,
@@ -1577,6 +1620,9 @@ async function applyImportedTour(file) {
     state.entrySceneId = tour.entrySceneId || null
     state.entryView = tour.entryView
     state.compressed = tour.compressed
+    state.showRefs = tour.showRefs
+    state.retiredRefs = tour.retiredRefs
+    ensureRefs()
     $('#project-name').value = state.projectName
 
     for (const scene of state.scenes) {
@@ -1628,7 +1674,7 @@ async function exportTour(size = null) {
     const usedNames = new Set()
     const exportedScenes = []
     let reduced = false
-    for (const { id, kind, name, fileName, file, duration, hotspots } of state.scenes) {
+    for (const { id, ref, kind, name, fileName, file, duration, hotspots } of state.scenes) {
       const smaller = size && kind === 'photo' ? await compressPhoto(file, size) : null
       if (smaller) reduced = true
       const exportFileName = smaller ? jpegNameFor(fileName) : fileName
@@ -1642,7 +1688,7 @@ async function exportTour(size = null) {
       }
       usedNames.add(exportName.toLowerCase())
       zip.file(`media/${exportName}`, smaller || file)
-      exportedScenes.push({ id, kind: kind || 'video', name, fileName: exportFileName, src: `./media/${exportName}`, duration, hotspots })
+      exportedScenes.push({ id, ...(ref ? { ref } : {}), kind: kind || 'video', name, fileName: exportFileName, src: `./media/${exportName}`, duration, hotspots })
     }
 
     // A backup of a tour that was opened from a compressed export is still
@@ -1661,6 +1707,8 @@ async function exportTour(size = null) {
       entrySceneId: entrySceneId(),
       ...(state.entryView ? { entryView: state.entryView } : {}),
       ...(compressed ? { compressed } : {}),
+      ...(state.showRefs ? { showRefs: true } : {}),
+      ...(state.retiredRefs.length ? { retiredRefs: state.retiredRefs } : {}),
       scenes: exportedScenes,
     }
 
@@ -1767,9 +1815,11 @@ function projectSnapshot() {
     entrySceneId: state.entrySceneId,
     entryView: state.entryView,
     compressed: state.compressed,
+    showRefs: state.showRefs,
+    retiredRefs: state.retiredRefs,
     activeSceneId: state.activeSceneId,
-    scenes: state.scenes.map(({ id, kind, name, fileName, thumbnail, duration, hotspots }) => (
-      { id, kind, name, fileName, thumbnail, duration, hotspots }
+    scenes: state.scenes.map(({ id, ref, kind, name, fileName, thumbnail, duration, hotspots }) => (
+      { id, ref, kind, name, fileName, thumbnail, duration, hotspots }
     )),
   })
 }
@@ -1839,6 +1889,9 @@ async function restoreProject() {
       state.entrySceneId = project.entrySceneId || null
       state.entryView = viewFrom(project.entryView)
       state.compressed = compressedFrom(project.compressed)
+      state.showRefs = project.showRefs === true
+      state.retiredRefs = refsFrom(project.retiredRefs)
+      ensureRefs()
       $('#project-name').value = state.projectName
       renderScenes()
       const open = scenes.find((scene) => scene.id === project.activeSceneId) || scenes.find((scene) => scene.id === entrySceneId())
@@ -1987,6 +2040,10 @@ function bindEvents() {
   bindCharCount('#new-info-description', '#new-info-description-count')
   $('#tour-settings').addEventListener('click', openSettings)
   $('#new-tour').addEventListener('click', requestNewTour)
+  $('#show-refs').addEventListener('change', (event) => {
+    state.showRefs = event.target.checked
+    renderScenes()
+  })
   $('#confirm-action').addEventListener('click', () => {
     const run = pendingConfirm
     pendingConfirm = null

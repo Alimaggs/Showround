@@ -15,6 +15,12 @@
 //                entryView    direction the first scene opens facing (0.6.0)
 //                targetView   on a hotspot, direction the scene it links to
 //                             opens facing (0.6.0)
+//                ref          on a scene, its reference number, such as K47,
+//                             for clients to quote in their notes (0.11.0)
+//                showRefs     true when the references are shown to
+//                             visitors (0.11.0)
+//                retiredRefs  references of deleted scenes, so they are not
+//                             given to another scene (0.11.0)
 //                compressed   present when the photos are reduced copies made
 //                             by Compress and export, with the width limit
 //                             and JPEG quality used (0.10.0)
@@ -66,6 +72,17 @@ export function compressedFrom(value) {
   }
 }
 
+// A scene reference is one letter and two digits. I and O are never issued,
+// because they read as 1 and 0, but are accepted if someone typed them in.
+export function refFrom(value) {
+  const ref = typeof value === 'string' ? value.trim().toUpperCase() : ''
+  return /^[A-Z][0-9]{2}$/.test(ref) ? ref : null
+}
+
+export function refsFrom(list) {
+  return Array.isArray(list) ? [...new Set(list.map(refFrom).filter(Boolean))] : []
+}
+
 function hotspotsFrom(list) {
   if (!Array.isArray(list)) return []
   return list.map((hotspot) => {
@@ -101,6 +118,8 @@ export async function parseTourZip(zip) {
     const fileName = scene.fileName || path.split('/').pop()
     return {
       id: scene.id || null,
+      // Null for tours from before references. The editor issues one.
+      ref: refFrom(scene.ref),
       // Version 1 had no kind, and every scene in it was video.
       kind: scene.kind === 'photo' ? 'photo' : 'video',
       name: scene.name || fileName.replace(/\.[^.]+$/, ''),
@@ -118,6 +137,8 @@ export async function parseTourZip(zip) {
     entrySceneId: manifest.entrySceneId,
     entryView: viewFrom(manifest.entryView),
     compressed: compressedFrom(manifest.compressed),
+    showRefs: manifest.showRefs === true,
+    retiredRefs: refsFrom(manifest.retiredRefs),
     theme: themeFrom({
       hotspot: manifest.theme?.hotspot?.background,
       info: manifest.theme?.info?.background,

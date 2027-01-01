@@ -7,6 +7,17 @@
 
 export const releases = [
   {
+    version: '0.11.0',
+    date: '2027-01-01',
+    title: 'Reference numbers for client notes',
+    notes: [
+      'Every scene now has a short reference, such as K47. A client reviewing a tour can quote it in their notes, so you know exactly which scene they mean.',
+      'Turn on Show reference numbers in Tour settings to see them in the Scenes list. Tours you export while it is on show the reference in the corner of the picture and in the scene menu.',
+      'Turn it off before you export the finished tour. The references themselves are kept either way, in backups and compressed exports alike.',
+      'A scene keeps its reference when you rename it, and a deleted scene\'s reference is never given to another.',
+    ],
+  },
+  {
     version: '0.10.0',
     date: '2026-12-21',
     title: 'Smaller tours for your website',

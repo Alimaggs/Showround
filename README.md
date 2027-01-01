@@ -66,6 +66,26 @@ with the original extension, so "Main bedroom & ensuite" exports as
 `media/main-bedroom-and-ensuite.jpg`. Hotspots link by scene id rather than
 by name, so renaming never breaks a link.
 
+## Reference numbers
+
+Every scene has a reference: one letter and two digits, such as `K47`. It is
+there for review. An author publishes a tour for a client to look over, and
+the client quotes the reference in their notes instead of describing which
+room they mean.
+
+A reference is picked at random when the scene is added and never changes,
+through renaming and re-exporting alike. I and O are not used, since they
+read as 1 and 0. The reference of a deleted scene is kept in `retiredRefs`
+and not issued again, so an old note can never point at a different scene.
+Tours from before references get them when they are opened or imported.
+
+**Show reference numbers** in Tour settings decides whether they are on
+display. When it is on, each row in the Scenes list carries its reference,
+and a tour exported in that state shows it in the corner of the picture and
+in the scene menu. The references are written to the manifest either way, as
+`ref` on each scene, so a review copy and the finished copy agree. Only
+`showRefs` differs between them.
+
 ## Deleting scenes
 
 The bin on a scene's row deletes it, after a confirmation. Its interactions go
@@ -161,7 +181,7 @@ npm test
 ```
 
 runs `scripts/check-compat.mjs`, which builds a sample zip in each format
-that has shipped (Chaos360, 0.1 to 0.4, 0.5 with colours, 0.6 with views, 0.10 compressed),
+that has shipped (Chaos360, 0.1 to 0.4, 0.5 with colours, 0.6 with views, 0.10 compressed, 0.11 references),
 imports each one, and checks that zips which are not tours are refused with a
 readable message. Pass `--write <dir>` to keep the sample zips for importing
 by hand. When the format changes, add a fixture that mirrors the new export
