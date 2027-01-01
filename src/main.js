@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import JSZip from 'jszip'
 import threeSource from '../node_modules/three/build/three.module.min.js?raw'
 import threeCoreSource from '../node_modules/three/build/three.core.min.js?raw'
-import { embedHtml, exportReadme, playerHtml, playerScript, playerStyles } from './export-player.js'
+import { embedHtml, exportReadme, plainCredit, playerHtml, playerScript, playerStyles, withPlainBranding } from './export-player.js'
 import { defaultHotspotIcon, defaultInfoIcon, pinIcons, pinIconSvg } from './pin-icons.js'
 import { defaultTheme, inkFor, normalizeHex, pinStyle, presetColors, themeFrom } from './pin-colors.js'
 import { compressedFrom, parseTourZip, refFrom, refsFrom, viewFrom } from './tour-format.js'
@@ -57,6 +57,9 @@ const state = {
   // Every scene has a reference whether or not they are on show. This only
   // decides if the Scenes list and exported tours display them.
   showRefs: false,
+  // True when exported tours carry a small credit line in place of the
+  // Showround logo and the showround.app link.
+  plainBranding: false,
   // References that belonged to deleted scenes and must not be issued again.
   retiredRefs: [],
   pendingImport: null,
@@ -292,6 +295,11 @@ document.querySelector('#app').innerHTML = `
         <label class="toggle-row"><input type="checkbox" id="show-refs"> <span>Show reference numbers</span></label>
         <small class="field-hint">Every scene has a short reference, such as K47, that a client can quote in their notes. When this is on it appears in the Scenes list and in tours you export. Turn it off before exporting the finished tour.</small>
       </div>
+      <div class="theme-field settings-refs">
+        <span class="pin-field-title">Branding</span>
+        <label class="toggle-row"><input type="checkbox" id="settings-plain-branding" data-plain-branding> <span>Hide Showround branding</span></label>
+        <small class="field-hint">Replaces the Showround logo on exported tours with one small line: ${plainCredit}.</small>
+      </div>
       <div class="theme-field settings-reset">
         <span class="pin-field-title">Start again</span>
         <button class="text-button" id="new-tour" type="button">Start a new tour</button>
@@ -316,6 +324,10 @@ document.querySelector('#app').innerHTML = `
         <div><dt>Full quality</dt><dd id="size-full"></dd></div>
         <div><dt>Compressed</dt><dd id="size-compressed"></dd></div>
       </dl>
+      <div class="export-option">
+        <label class="toggle-row"><input type="checkbox" id="compress-plain-branding" data-plain-branding> <span>Hide Showround branding</span></label>
+        <small class="field-hint">Replaces the Showround logo on exported tours with one small line: ${plainCredit}.</small>
+      </div>
       <p class="dialog-note" id="compress-video-note" hidden></p>
       <p class="dialog-note" id="compress-source-note" hidden>This tour was opened from a compressed export, so its photos have already been reduced once.</p>
       <div class="dialog-actions">
@@ -476,9 +488,15 @@ function applyThemeColor(kind, value) {
   return true
 }
 
+// The same choice is offered in Tour settings and in the export dialog.
+function syncBrandingToggles() {
+  document.querySelectorAll('[data-plain-branding]').forEach((input) => { input.checked = state.plainBranding })
+}
+
 function openSettings() {
   renderThemeControls()
   $('#show-refs').checked = state.showRefs
+  syncBrandingToggles()
   $('#settings-dialog').showModal()
 }
 
@@ -884,6 +902,7 @@ function startNewTour() {
   state.renamingSceneId = null
   state.compressed = null
   state.showRefs = false
+  state.plainBranding = false
   state.retiredRefs = []
   $('#project-name').value = state.projectName
   $('#settings-dialog').close()
@@ -1621,6 +1640,7 @@ async function applyImportedTour(file) {
     state.entryView = tour.entryView
     state.compressed = tour.compressed
     state.showRefs = tour.showRefs
+    state.plainBranding = tour.branding === 'minimal'
     state.retiredRefs = tour.retiredRefs
     ensureRefs()
     $('#project-name').value = state.projectName
@@ -1708,13 +1728,14 @@ async function exportTour(size = null) {
       ...(state.entryView ? { entryView: state.entryView } : {}),
       ...(compressed ? { compressed } : {}),
       ...(state.showRefs ? { showRefs: true } : {}),
+      ...(state.plainBranding ? { branding: 'minimal' } : {}),
       ...(state.retiredRefs.length ? { retiredRefs: state.retiredRefs } : {}),
       scenes: exportedScenes,
     }
 
     const iconPaths = Object.fromEntries(Object.entries(pinIcons).map(([name, icon]) => [name, icon.path]))
-    zip.file('index.html', playerHtml)
-    zip.file('embed.html', embedHtml)
+    zip.file('index.html', state.plainBranding ? withPlainBranding(playerHtml) : playerHtml)
+    zip.file('embed.html', state.plainBranding ? withPlainBranding(embedHtml) : embedHtml)
     zip.file('styles.css', playerStyles)
     zip.file('player.js', playerScript.replace('__PIN_ICONS__', JSON.stringify(iconPaths)))
     zip.file('three.module.js', threeSource)
@@ -1754,6 +1775,7 @@ function openCompressDialog() {
       : `The ${videos.length === 1 ? 'video in this tour is' : `${videos.length} videos in this tour are`} included as ${videos.length === 1 ? 'it is' : 'they are'} (${formatBytes(videoBytes)}). Showround cannot compress video yet.`
   }
   $('#compress-source-note').hidden = !state.compressed
+  syncBrandingToggles()
   $('#compress-dialog').showModal()
   refreshCompressSummary()
 }
@@ -1816,6 +1838,7 @@ function projectSnapshot() {
     entryView: state.entryView,
     compressed: state.compressed,
     showRefs: state.showRefs,
+    plainBranding: state.plainBranding,
     retiredRefs: state.retiredRefs,
     activeSceneId: state.activeSceneId,
     scenes: state.scenes.map(({ id, ref, kind, name, fileName, thumbnail, duration, hotspots }) => (
@@ -1890,6 +1913,7 @@ async function restoreProject() {
       state.entryView = viewFrom(project.entryView)
       state.compressed = compressedFrom(project.compressed)
       state.showRefs = project.showRefs === true
+      state.plainBranding = project.plainBranding === true
       state.retiredRefs = refsFrom(project.retiredRefs)
       ensureRefs()
       $('#project-name').value = state.projectName
@@ -2040,6 +2064,12 @@ function bindEvents() {
   bindCharCount('#new-info-description', '#new-info-description-count')
   $('#tour-settings').addEventListener('click', openSettings)
   $('#new-tour').addEventListener('click', requestNewTour)
+  document.querySelectorAll('[data-plain-branding]').forEach((input) => {
+    input.addEventListener('change', () => {
+      state.plainBranding = input.checked
+      syncBrandingToggles()
+    })
+  })
   $('#show-refs').addEventListener('change', (event) => {
     state.showRefs = event.target.checked
     renderScenes()

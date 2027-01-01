@@ -7,6 +7,16 @@
 
 export const releases = [
   {
+    version: '0.12.0',
+    date: '2027-01-01',
+    title: 'Hide the Showround branding',
+    notes: [
+      'A new Hide Showround branding option swaps the Showround logo on exported tours for one small line: 360° Tours by Chaos Created.',
+      'Choose it as you export, in the Compress and export box, or in Tour settings. The choice is remembered with the tour and applies to backups too.',
+      'Tours you have already published keep the branding they were exported with. Export again to change it.',
+    ],
+  },
+  {
     version: '0.11.0',
     date: '2027-01-01',
     title: 'Reference numbers for client notes',

@@ -21,6 +21,8 @@
 //                             visitors (0.11.0)
 //                retiredRefs  references of deleted scenes, so they are not
 //                             given to another scene (0.11.0)
+//                branding     "minimal" when the Showround branding was
+//                             swapped for a small credit line (0.12.0)
 //                compressed   present when the photos are reduced copies made
 //                             by Compress and export, with the width limit
 //                             and JPEG quality used (0.10.0)
@@ -138,6 +140,7 @@ export async function parseTourZip(zip) {
     entryView: viewFrom(manifest.entryView),
     compressed: compressedFrom(manifest.compressed),
     showRefs: manifest.showRefs === true,
+    branding: manifest.branding === 'minimal' ? 'minimal' : 'full',
     retiredRefs: refsFrom(manifest.retiredRefs),
     theme: themeFrom({
       hotspot: manifest.theme?.hotspot?.background,

@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
 import { parseTourZip } from '../src/tour-format.js'
 import { pinIcons } from '../src/pin-icons.js'
+import { embedHtml, plainCredit, playerHtml, withPlainBranding } from '../src/export-player.js'
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const photo = fs.readFileSync(path.join(root, 'demo/media/bedroom.jpg'))
@@ -162,6 +163,22 @@ const fixtures = [
     },
   },
   {
+    // Showround 0.12.0: the Showround branding swapped for a credit line.
+    name: 'v2-branding',
+    expect: { version: 2, kinds: ['photo'], theme: DEFAULT_THEME, entryView: null },
+    media: { 'media/a.jpg': photo },
+    manifest: {
+      version: 2,
+      name: 'Plain',
+      entrySceneId: 's-a',
+      branding: 'minimal',
+      scenes: [{ id: 's-a', kind: 'photo', name: 'a', fileName: 'a.jpg', src: './media/a.jpg', duration: 0, hotspots: [] }],
+    },
+    extra(tour, check) {
+      check(tour.branding === 'minimal', `branding ${tour.branding}`)
+    },
+  },
+  {
     // Views that are malformed or out of range should be cleaned up or
     // dropped, never passed through to the viewer.
     name: 'v2-bad-views',
@@ -231,6 +248,7 @@ async function checkTour(label, bytes, expect, extra) {
   }
   if (!label.includes('compressed')) check(tour.compressed === null, 'a tour without the marker is not treated as compressed')
   if (!label.includes('refs')) check(tour.showRefs === false && tour.scenes.every((scene) => scene.ref === null), 'a tour without references shows none')
+  if (!label.includes('branding')) check(tour.branding === 'full', 'a tour without the setting keeps full branding')
   if (extra) extra(tour, check)
   if (expect.entryView === null) {
     const stray = tour.scenes.flatMap((scene) => scene.hotspots).filter((h) => h.targetView && label.startsWith('v1'))
@@ -252,6 +270,20 @@ async function checkFailure(label, bytes, expectedMessage) {
 const writeIndex = process.argv.indexOf('--write')
 const writeDir = writeIndex > -1 ? path.resolve(process.argv[writeIndex + 1]) : null
 if (writeDir) fs.mkdirSync(writeDir, { recursive: true })
+
+// Hide Showround branding rewrites the two player pages by pattern. If the
+// markup it looks for is ever changed, this is what notices.
+{
+  const check = reporter('plain branding')
+  const before = failures
+  for (const [name, html] of [['index.html', playerHtml], ['embed.html', embedHtml]]) {
+    const plain = withPlainBranding(html)
+    check(plain.includes(plainCredit), `${name} carries the credit line`)
+    check(!/brand-mark|brand-name|showround\.app"/.test(plain), `${name} has no Showround logo or link left`)
+    check(plain.includes('id="scene-picker"') && plain.includes('id="tour-name"'), `${name} keeps its controls`)
+  }
+  console.log(`${failures === before ? 'ok  ' : 'FAIL'} plain branding`)
+}
 
 for (const icon of SHIPPED_ICONS) reporter('icons')(icon in pinIcons, `shipped icon "${icon}" is missing from the icon set`)
 

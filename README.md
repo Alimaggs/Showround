@@ -181,7 +181,7 @@ npm test
 ```
 
 runs `scripts/check-compat.mjs`, which builds a sample zip in each format
-that has shipped (Chaos360, 0.1 to 0.4, 0.5 with colours, 0.6 with views, 0.10 compressed, 0.11 references),
+that has shipped (Chaos360, 0.1 to 0.4, 0.5 with colours, 0.6 with views, 0.10 compressed, 0.11 references, 0.12 branding),
 imports each one, and checks that zips which are not tours are refused with a
 readable message. Pass `--write <dir>` to keep the sample zips for importing
 by hand. When the format changes, add a fixture that mirrors the new export
@@ -235,6 +235,22 @@ getComputedStyle(document.documentElement).getPropertyValue('--showround-theme')
 ## Branding
 
 The wordmark uses the `--brand-font` custom property in `src/style.css`, which defaults to Bungee, the closest freely licensed face to the Chaos Created wordmark. To use the licensed Chaos Created display face instead, drop the web font files into `public/fonts`, uncomment the `@font-face` block at the top of that file, and point `--brand-font` at the family name.
+
+### Hiding it on exported tours
+
+An exported tour normally carries the Showround logo in the header of
+`index.html`, and a "Create your own virtual tours at showround.app" link in
+the corner of `embed.html`. **Hide Showround branding**, in Tour settings and
+in the Compress and export dialog, replaces both with one small line, "360°
+Tours by Chaos Created", linking to the 360° photography page on
+chaoscreated.com, and drops "Showround"
+from the browser tab title.
+
+The swap is made when the tour is exported, by `withPlainBranding` in
+`src/export-player.js`, which rewrites the two pages. Doing it in the player
+at run time would show the full branding for a moment while `tour.json`
+loaded. The manifest records `branding: "minimal"` so the choice survives an
+import. `npm test` checks the rewrite still finds the markup it replaces.
 
 ## Pages
 
