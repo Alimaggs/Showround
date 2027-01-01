@@ -16,6 +16,7 @@ import { openStorage } from '../storage.js'
 
 const root = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const photo = fs.readFileSync(path.join(root, 'demo/media/bedroom.jpg'))
+const card = fs.readFileSync(path.join(root, 'server/test/card.jpg'))
 const KEY = 'test-key-that-is-long-enough-to-be-accepted'
 const EDITOR = 'http://localhost:5173'
 
@@ -239,6 +240,45 @@ test('only real photos that belong to the upload are taken', async () => {
   assert.equal((await api(`/tours/${upload.tourId}/uploads/${upload.version}/complete`, { method: 'POST' })).status, 200)
   assert.equal((await put('001.jpg', photo)).status, 404, 'a live version cannot be written to again')
   assert.equal((await api(`/tours/${upload.tourId}/uploads/${upload.version}/complete`, { method: 'POST' })).status, 404)
+})
+
+test('a tour can carry pictures of itself for links and shared previews', async () => {
+  const started = await (await api('/tours', { method: 'POST', body: JSON.stringify({ manifest: tourOf({ name: 'Acorns <b>&</b> "Oaks"' }), cards: ['wide', 'tall', 'poster', '../x'] }) })).json()
+  assert.deepEqual(started.cards.map((item) => item.name), ['card-wide.jpg', 'card-tall.jpg'])
+  const at = `/tours/${started.tourId}/uploads/${started.version}`
+  for (const file of started.files) assert.equal((await api(`${at}/${file.name}`, { method: 'PUT', body: photo })).status, 200)
+
+  // A card that was not asked for, one that is not a picture, and one far
+  // larger than a card needs to be are all turned away.
+  assert.equal((await api(`${at}/card-square.jpg`, { method: 'PUT', body: card })).status, 404)
+  assert.equal((await api(`${at}/card-wide.jpg`, { method: 'PUT', body: Buffer.from('<script>alert(1)</script>') })).status, 415)
+  assert.equal((await api(`${at}/card-wide.jpg`, { method: 'PUT', body: photo })).status, 413)
+  assert.equal((await api(`${at}/card-wide.jpg`, { method: 'PUT', body: withMetadata(card) })).status, 200)
+
+  // The tall card never arrives. The tour is published without it.
+  const tour = await (await api(`${at}/complete`, { method: 'POST' })).json()
+  assert.deepEqual(tour.cards, { wide: `${tour.url}card-wide.jpg` })
+
+  const served = await fetch(tour.cards.wide)
+  assert.equal(served.status, 200)
+  assert.equal(served.headers.get('content-type'), 'image/jpeg')
+  const bytes = Buffer.from(await served.arrayBuffer())
+  assert.ok(!bytes.includes('GPS 51.5007N'), 'location details are removed from a card too')
+  assert.equal((await fetch(`${tour.url}card-tall.jpg`)).status, 404)
+  assert.equal((await fetch(`${tour.url}card-poster.jpg`)).status, 404)
+
+  const page = await (await fetch(tour.url)).text()
+  assert.ok(page.includes(`<meta property="og:image" content="${tour.cards.wide}">`))
+  assert.ok(page.includes('<meta property="og:title" content="Acorns &#60;b&#62;&#38;&#60;/b&#62; &#34;Oaks&#34;">'), 'the name cannot add markup to the page')
+  assert.ok(!page.includes('<b>&</b>'))
+
+  // Listed with the tour, and gone again when a later version has no cards.
+  const listed = (await (await api('/tours')).json()).tours.find((item) => item.id === tour.id)
+  assert.deepEqual(listed.cards, tour.cards)
+  const again = await publish(tourOf(), { tourId: tour.id })
+  assert.deepEqual(again.cards, {})
+  assert.equal((await fetch(tour.cards.wide)).status, 404)
+  assert.ok(!(await (await fetch(tour.url)).text()).includes('og:image'))
 })
 
 test('a photo larger than the limit is refused before it is stored', () => {

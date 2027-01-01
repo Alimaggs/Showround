@@ -10,6 +10,9 @@
 //   tours/<id>/meta.json                 which version is live, and its details
 //   tours/<id>/<version>/tour.json       the manifest, rebuilt by manifest.js
 //   tours/<id>/<version>/media/001.jpg   photos, checked and cleaned by jpeg.js
+//   tours/<id>/<version>/card-wide.jpg   optional pictures of the tour, for a
+//                                        link on a website and for previews
+//                                        when the link is shared
 //   tours/<id>/<version>/pending.json    what an unfinished upload still expects
 //
 // Publishing again uploads a whole new version beside the live one and then
@@ -32,7 +35,13 @@ import { publishedManifest, Refused } from './manifest.js'
 const TOUR_ID = /^[a-z2-7]{16}$/
 const VERSION = /^v[a-z0-9]{10,24}$/
 const PHOTO = /^[0-9]{3}\.jpg$/
+const CARD = /^card-(wide|square|tall)\.jpg$/
+const CARD_SHAPES = ['wide', 'square', 'tall']
+// A card is a small picture for a web page, not a 360° photo.
+const CARD_LIMITS = { bytes: 2 * 1024 * 1024, pixels: 2400 }
 const DAY = 24 * 60 * 60 * 1000
+
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`)
 
 // Sixteen letters and digits from 80 random bits: a tour's address cannot be
 // guessed or counted through. Lower case, with nothing that reads as another.
@@ -108,10 +117,15 @@ export function createApp({ config, storage, log = console }) {
     return `${proto === 'https' || proto === 'http' ? proto : 'http'}://${request.headers.host}`
   }
 
-  const tourUrls = (request, id) => {
+  const tourUrls = (request, id, meta) => {
     const base = `${config.toursOrigin || originOf(request)}/t/${id}/`
-    return { url: base, embedUrl: `${base}embed.html` }
+    const cards = Object.fromEntries(cardsOf(meta).map((shape) => [shape, `${base}card-${shape}.jpg`]))
+    return { url: base, embedUrl: `${base}embed.html`, cards }
   }
+
+  // Stored values are checked again on the way out, so a meta.json that was
+  // tampered with in the bucket still could not name anything else.
+  const cardsOf = (meta) => (Array.isArray(meta?.cards) ? CARD_SHAPES.filter((shape) => meta.cards.includes(shape)) : [])
 
   function send(response, status, body, headers = {}) {
     const bytes = Buffer.isBuffer(body) ? body : Buffer.from(body ?? '')
@@ -182,8 +196,17 @@ export function createApp({ config, storage, log = console }) {
 
     const version = newVersion()
     const { manifest, files: expected } = publishedManifest(input?.manifest, config.limits, `./media/${version}/`)
-    await writeJson(`tours/${id}/${version}/pending.json`, { manifest, files: expected, createdAt: Date.now() })
-    sendJson(response, 201, { tourId: id, version, files: expected, maxPhotoBytes: config.limits.photoBytes })
+    // Cards are optional: a tour is published whether or not they arrive.
+    const cards = Array.isArray(input?.cards) ? CARD_SHAPES.filter((shape) => input.cards.includes(shape)) : []
+    await writeJson(`tours/${id}/${version}/pending.json`, { manifest, files: expected, cards, createdAt: Date.now() })
+    sendJson(response, 201, {
+      tourId: id,
+      version,
+      files: expected,
+      cards: cards.map((shape) => ({ shape, name: `card-${shape}.jpg` })),
+      maxPhotoBytes: config.limits.photoBytes,
+      maxCardBytes: CARD_LIMITS.bytes,
+    })
   }
 
   async function pendingUpload(id, version) {
@@ -195,6 +218,13 @@ export function createApp({ config, storage, log = console }) {
 
   async function receivePhoto(request, response, id, version, name) {
     const pending = await pendingUpload(id, version)
+    const card = CARD.exec(name)
+    if (card) {
+      if (!pending.cards?.includes(card[1])) throw new Refused('That picture is not part of this tour.', 404)
+      const picture = cleanJpeg(await bodyOf(request, CARD_LIMITS.bytes), { maxPixels: CARD_LIMITS.pixels })
+      await storage.put(`tours/${id}/${version}/${name}`, picture.bytes, 'image/jpeg')
+      return sendJson(response, 200, { name, bytes: picture.bytes.length })
+    }
     if (!PHOTO.test(name) || !pending.files.some((file) => file.name === name)) throw new Refused('That photo is not part of this tour.', 404)
     const photo = cleanJpeg(await bodyOf(request, config.limits.photoBytes), { maxPixels: config.limits.photoPixels })
     await storage.put(`tours/${id}/${version}/media/${name}`, photo.bytes, 'image/jpeg')
@@ -210,6 +240,12 @@ export function createApp({ config, storage, log = console }) {
       bytes += size
     }
 
+    const cards = []
+    for (const shape of pending.cards || []) {
+      const size = await storage.size(`tours/${id}/${version}/card-${shape}.jpg`)
+      if (size != null) { cards.push(shape); bytes += size }
+    }
+
     const previous = await readJson(metaKey(id))
     const now = new Date().toISOString()
     const meta = {
@@ -219,6 +255,7 @@ export function createApp({ config, storage, log = console }) {
       scenes: pending.manifest.scenes.length,
       bytes,
       branding: pending.manifest.branding === 'minimal' ? 'minimal' : 'full',
+      cards,
       createdAt: previous?.createdAt || now,
       updatedAt: now,
     }
@@ -231,7 +268,7 @@ export function createApp({ config, storage, log = console }) {
     for (const folder of await storage.folders(`tours/${id}/`)) {
       if (folder !== version && folder !== previous?.version) await storage.removeAll(`tours/${id}/${folder}/`)
     }
-    sendJson(response, 200, { ...meta, ...tourUrls(request, id) })
+    sendJson(response, 200, { ...meta, ...tourUrls(request, id, meta) })
   }
 
   async function listTours(request, response) {
@@ -240,7 +277,7 @@ export function createApp({ config, storage, log = console }) {
       if (!TOUR_ID.test(id)) continue
       const meta = await readJson(metaKey(id))
       if (meta) {
-        tours.push({ ...meta, ...tourUrls(request, id) })
+        tours.push({ ...meta, ...tourUrls(request, id, meta) })
         continue
       }
       // Never published: an upload that was started and abandoned. Cleared
@@ -310,7 +347,26 @@ export function createApp({ config, storage, log = console }) {
 
     const file = Object.hasOwn(files, name) ? files[name] : null
     if (file) {
-      const body = meta.branding === 'minimal' && file.plain ? file.plain : file.body
+      let body = meta.branding === 'minimal' && file.plain ? file.plain : file.body
+      // What a chat app or social network shows when the tour's link is
+      // shared: its name and, when the tour has one, its picture.
+      if (name === 'index.html') {
+        const urls = tourUrls(request, id, meta)
+        const title = escapeHtml(String(meta.name || 'Virtual tour').slice(0, 120))
+        const tags = [
+          `<meta property="og:type" content="website">`,
+          `<meta property="og:title" content="${title}">`,
+          `<meta property="og:description" content="Look around in 360°.">`,
+          `<meta property="og:url" content="${escapeHtml(urls.url)}">`,
+          ...(urls.cards.wide ? [
+            `<meta property="og:image" content="${escapeHtml(urls.cards.wide)}">`,
+            `<meta property="og:image:width" content="1200">`,
+            `<meta property="og:image:height" content="630">`,
+            `<meta name="twitter:card" content="summary_large_image">`,
+          ] : []),
+        ]
+        body = body.replace('</head>', `  ${tags.join('\n  ')}\n</head>`)
+      }
       return send(response, 200, body, { ...headers, 'Content-Type': file.type, 'Cache-Control': file.cache ? 'public, max-age=300' : 'no-cache' })
     }
 
@@ -318,6 +374,23 @@ export function createApp({ config, storage, log = console }) {
       const object = await storage.get(`tours/${id}/${meta.version}/tour.json`)
       if (!object) throw new Refused('This tour is not available.', 404)
       return send(response, 200, await object.bytes(), { ...headers, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' })
+    }
+
+    // A card keeps one address for as long as the tour is live, so a website
+    // that shows it picks up the new picture when the tour is published again.
+    const card = rest.length === 1 ? CARD.exec(name) : null
+    if (card && cardsOf(meta).includes(card[1])) {
+      const object = await storage.get(`tours/${id}/${meta.version}/${name}`)
+      if (!object) throw new Refused('Not found.', 404)
+      response.writeHead(200, {
+        'X-Robots-Tag': 'noindex, nofollow',
+        'Content-Type': 'image/jpeg',
+        'Content-Length': object.size,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'public, max-age=300',
+      })
+      if (request.method === 'HEAD') return response.end()
+      return pipeline(object.stream(), response)
     }
 
     const [media, version, photo] = rest

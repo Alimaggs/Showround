@@ -9,6 +9,8 @@ import { compressedFrom, parseTourZip, refFrom, refsFrom, viewFrom, viewLimitFro
 import { deleteMedia, loadProject, putMedia, saveProject } from './project-store.js'
 import { compressPhoto, exportSizes, formatBytes, jpegNameFor, republishedPhoto } from './compress-photo.js'
 import { deleteTour, listTours, publishEnabled, publishTour, rememberKey, storedKey } from './publish.js'
+import { buttonCode, buttonStyles, cardCode, defaultShare, shareOptions } from './share-code.js'
+import { cardShapes, renderTourCards } from './tour-card.js'
 import { currentRelease, releases } from './changelog.js'
 import chaosCreatedLogo from './assets/chaos-created-logo.png'
 import './style.css'
@@ -69,6 +71,10 @@ const state = {
   // The hosted tour this project was last published to, so that publishing
   // again offers to update it. Null until then.
   publishedId: null,
+  // The scene and direction the tour's photo card is taken from, or null for
+  // where the tour starts. And how its link button was last styled.
+  cardView: null,
+  share: { ...defaultShare },
   pendingImport: null,
   renderer: null,
 }
@@ -372,15 +378,34 @@ document.querySelector('#app').innerHTML = `
       <div class="export-option">
         <label class="toggle-row"><input type="checkbox" id="publish-plain-branding" data-plain-branding> <span>Hide Showround branding</span></label>
       </div>
+      <label>Photo for links and previews<select id="card-source"></select></label>
+      <small class="field-hint publish-target-hint">A picture of the tour, used on the photo card for your website and when the link is shared. To choose it, turn a scene to face what you want before you open Publish.</small>
       <p class="dialog-note" id="publish-size-note"></p>
       <p class="publish-status" id="publish-status" role="status" hidden></p>
       <div class="publish-result" id="publish-result" hidden>
         <label>Link to share<input id="publish-link" readonly spellcheck="false"></label>
-        <label>Embed code<textarea id="publish-embed" rows="3" readonly spellcheck="false"></textarea></label>
         <div class="publish-result-actions">
           <button class="text-button" type="button" id="copy-publish-link">Copy link</button>
-          <button class="text-button" type="button" id="copy-publish-embed">Copy embed code</button>
           <a class="text-button" id="open-publish-link" target="_blank" rel="noopener">Open tour</a>
+        </div>
+        <h3 class="share-heading">Add it to your website</h3>
+        <div class="segmented" id="share-kinds" role="group" aria-label="What to add to your website">
+          <button type="button" data-share="button">Button</button>
+          <button type="button" data-share="card">Photo card</button>
+          <button type="button" data-share="embed">Whole tour</button>
+        </div>
+        <p class="field-hint share-hint" id="share-hint"></p>
+        <div class="share-options" id="share-options">
+          <label>Wording<input id="share-label" maxlength="60" spellcheck="true"></label>
+          <label>Style<select id="share-style">${Object.values(buttonStyles).map((style) => `<option value="${style.key}">${style.label}</option>`).join('')}</select></label>
+          <label id="share-shape-field">Shape<select id="share-shape">${Object.values(cardShapes).map((shape) => `<option value="${shape.key}">${shape.label}</option>`).join('')}</select></label>
+          <label>Colour<input id="share-color" type="color"></label>
+          <label class="toggle-row" id="share-name-field"><input type="checkbox" id="share-name"> <span>Show the tour's name</span></label>
+        </div>
+        <div class="share-preview" id="share-preview" hidden></div>
+        <label id="share-code-field">Code to paste into your website<textarea id="share-code" rows="3" readonly spellcheck="false"></textarea></label>
+        <div class="publish-result-actions">
+          <button class="text-button" type="button" id="copy-share-code">Copy code</button>
         </div>
       </div>
       <details class="published-tours" id="published-tours">
@@ -992,6 +1017,8 @@ function startNewTour() {
   state.plainBranding = false
   state.retiredRefs = []
   state.publishedId = null
+  state.cardView = null
+  state.share = { ...defaultShare }
   $('#project-name').value = state.projectName
   $('#settings-dialog').close()
   showEmptyStage()
@@ -2031,7 +2058,7 @@ function renderPublishedTours() {
         <strong>${escapeHtml(tour.name)}</strong>
         <small>${plural(tour.scenes, 'scene')} · ${formatBytes(tour.bytes)} · updated ${escapeHtml(publishedDate(tour.updatedAt))}</small>
       </div>
-      <button class="text-button" type="button" data-copy-tour="${escapeAttr(tour.id)}">Copy link</button>
+      <button class="text-button" type="button" data-share-tour="${escapeAttr(tour.id)}">Share</button>
       <button class="text-button" type="button" data-delete-tour="${escapeAttr(tour.id)}">Delete</button>
     </div>`).join('') : '<p class="published-empty">Nothing published yet.</p>'
 }
@@ -2077,6 +2104,7 @@ function openPublishDialog() {
     : `Photos are published at the ${exportSizes[state.exportSize].label} size, ${exportSizes[state.exportSize].maxWidth} pixels wide. Choose the size under Compress and export.`
   $('#confirm-publish').disabled = Boolean(videos.length) || publishing
   $('#publish-result').hidden = true
+  renderCardSources()
   if (!publishing) setPublishStatus('')
   $('#publish-dialog').showModal()
   showPublishKeyField(!storedKey())
@@ -2103,9 +2131,13 @@ async function runPublish() {
     const manifest = tourManifest(scenes.map(({ id, ref, hideFromMenu, viewLimit, kind, name, fileName, hotspots }) => ({
       id, ...(ref ? { ref } : {}), ...(hideFromMenu ? { hideFromMenu: true } : {}), ...(viewLimit ? { viewLimit } : {}), kind, name, fileName, duration: 0, hotspots,
     })), null)
+    const from = cardSource($('#card-source').value)
+    state.cardView = from.keep
+    const cards = from.scene ? await renderTourCards(from.scene.file, from.view) : {}
     const tour = await publishTour({
       key,
       manifest,
+      cards,
       tourId: $('#publish-target').value || null,
       async photoFor(sceneId) {
         const scene = scenes.find((item) => item.id === sceneId)
@@ -2119,10 +2151,7 @@ async function runPublish() {
     })
     rememberKey(key)
     state.publishedId = tour.id
-    $('#publish-link').value = tour.url
-    $('#publish-embed').value = embedCodeFor(tour)
-    $('#open-publish-link').href = tour.url
-    $('#publish-result').hidden = false
+    showShare(tour)
     setPublishStatus(`Published. ${plural(tour.scenes, 'scene')}, ${formatBytes(tour.bytes)}.`)
     notify('Tour published')
     await refreshPublishedTours()
@@ -2132,6 +2161,93 @@ async function runPublish() {
     publishing = false
     button.disabled = false
   }
+}
+
+// ---- The photo card, and the code for linking to a hosted tour -------------
+
+// Where the tour's picture is taken from. "start" is where visitors begin,
+// "now" is what the editor is showing, and "kept" is the view chosen the last
+// time, so that publishing an update does not quietly change the picture.
+function cardSource(choice) {
+  const photo = (scene) => (scene && isPhotoScene(scene) ? scene : null)
+  const kept = state.cardView && photo(state.scenes.find((scene) => scene.id === state.cardView.sceneId))
+  if (choice === 'kept' && kept) return { scene: kept, view: state.cardView, keep: state.cardView }
+  const active = photo(state.scenes.find((scene) => scene.id === state.activeSceneId))
+  if (choice === 'now' && active) {
+    const view = state.renderer.getView()
+    return { scene: active, view, keep: { sceneId: active.id, ...view } }
+  }
+  const entry = photo(state.scenes.find((scene) => scene.id === entrySceneId())) || state.scenes.find(isPhotoScene)
+  return { scene: entry || null, view: entry?.id === entrySceneId() ? state.entryView : null, keep: null }
+}
+
+function renderCardSources() {
+  const kept = cardSource('kept').keep
+  const active = state.scenes.find((scene) => scene.id === state.activeSceneId)
+  const options = [
+    ...(kept ? [['kept', `The view chosen before (${cardSource('kept').scene.name})`]] : []),
+    ['start', 'The start of the tour'],
+    ...(active && isPhotoScene(active) ? [['now', `What the editor is showing now (${active.name})`]] : []),
+  ]
+  $('#card-source').innerHTML = options.map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`).join('')
+}
+
+let sharedTour = null
+let shareKind = 'button'
+
+function showShare(tour) {
+  sharedTour = tour
+  $('#publish-link').value = tour.url
+  $('#open-publish-link').href = tour.url
+  $('#share-label').value = state.share.label
+  $('#share-style').value = state.share.style
+  $('#share-color').value = state.share.color
+  $('#share-shape').value = state.share.shape
+  $('#share-name').checked = state.share.showName
+  $('#publish-result').hidden = false
+  renderShare()
+}
+
+function renderShare() {
+  if (!sharedTour) return
+  const options = state.share
+  const card = shareKind === 'card'
+  const picture = sharedTour.cards?.[options.shape]
+  document.querySelectorAll('#share-kinds [data-share]').forEach((button) => button.classList.toggle('selected', button.dataset.share === shareKind))
+  $('#share-options').hidden = shareKind === 'embed' || (card && !picture && !Object.keys(sharedTour.cards || {}).length)
+  $('#share-shape-field').hidden = !card
+  $('#share-name-field').hidden = !card
+  $('#share-hint').textContent = shareKind === 'button' ? 'A button that opens the tour in a new tab.'
+    : shareKind === 'embed' ? 'The tour itself, inside your page.'
+      : picture ? 'A photo from the tour that opens it in a new tab. Publishing an update refreshes the photo wherever the card is used.'
+        : 'This tour has no photo for its card yet. Publish an update to make one.'
+
+  const code = shareKind === 'button' ? buttonCode(sharedTour, options)
+    : shareKind === 'embed' ? embedCodeFor(sharedTour)
+      : picture ? cardCode(sharedTour, options, picture) : ''
+  $('#share-code').value = code
+  $('#share-code-field').hidden = !code
+  $('#copy-share-code').hidden = !code
+
+  // Shown as it will look on a website. Drawn in a shadow root so that none
+  // of the editor's own styles reach it, and with the picture's address
+  // marked with the version so the editor never shows the previous one.
+  const preview = $('#share-preview')
+  const root = preview.shadowRoot || preview.attachShadow({ mode: 'open' })
+  preview.hidden = shareKind === 'embed' || !code
+  root.innerHTML = preview.hidden ? '' : (card ? cardCode(sharedTour, options, `${picture}?v=${encodeURIComponent(sharedTour.version)}`) : code)
+}
+
+function updateShare() {
+  state.share = shareOptions({
+    ...state.share,
+    label: $('#share-label').value,
+    style: $('#share-style').value,
+    color: $('#share-color').value,
+    shape: $('#share-shape').value,
+    showName: $('#share-name').checked,
+  })
+  renderShare()
 }
 
 async function copyText(text, done) {
@@ -2244,6 +2360,8 @@ function projectSnapshot() {
     plainBranding: state.plainBranding,
     retiredRefs: state.retiredRefs,
     publishedId: state.publishedId,
+    cardView: state.cardView,
+    share: state.share,
     activeSceneId: state.activeSceneId,
     scenes: state.scenes.map(({ id, ref, hideFromMenu, viewLimit, kind, name, fileName, thumbnail, duration, hotspots }) => (
       { id, ref, hideFromMenu: hideFromMenu === true, viewLimit: viewLimit || null, kind, name, fileName, thumbnail, duration, hotspots }
@@ -2321,6 +2439,9 @@ async function restoreProject() {
       state.plainBranding = project.plainBranding === true
       state.retiredRefs = refsFrom(project.retiredRefs)
       state.publishedId = typeof project.publishedId === 'string' ? project.publishedId : null
+      const cardView = viewFrom(project.cardView)
+      state.cardView = cardView && typeof project.cardView.sceneId === 'string' ? { sceneId: project.cardView.sceneId, ...cardView } : null
+      state.share = shareOptions(project.share || {})
       ensureRefs()
       $('#project-name').value = state.projectName
       renderScenes()
@@ -2405,11 +2526,22 @@ function bindEvents() {
   $('#publish-key').addEventListener('change', refreshPublishedTours)
   $('#change-publish-key').addEventListener('click', () => showPublishKeyField(true))
   $('#copy-publish-link').addEventListener('click', () => copyText($('#publish-link').value, 'Link copied'))
-  $('#copy-publish-embed').addEventListener('click', () => copyText($('#publish-embed').value, 'Embed code copied'))
+  $('#copy-share-code').addEventListener('click', () => copyText($('#share-code').value, 'Code copied'))
+  $('#share-kinds').addEventListener('click', (event) => {
+    const choice = event.target.closest('[data-share]')
+    if (!choice) return
+    shareKind = choice.dataset.share
+    renderShare()
+  })
+  $('#share-options').addEventListener('input', updateShare)
   $('#published-list').addEventListener('click', (event) => {
-    const copy = event.target.closest('[data-copy-tour]')
-    const tour = copy && publishedTours.find((item) => item.id === copy.dataset.copyTour)
-    if (tour) return copyText(tour.url, 'Link copied')
+    const share = event.target.closest('[data-share-tour]')
+    const tour = share && publishedTours.find((item) => item.id === share.dataset.shareTour)
+    if (tour) {
+      showShare(tour)
+      $('#publish-result').scrollIntoView({ block: 'nearest' })
+      return
+    }
     const remove = event.target.closest('[data-delete-tour]')
     if (remove) requestDeletePublished(remove.dataset.deleteTour)
   })

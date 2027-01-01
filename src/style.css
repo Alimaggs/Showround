@@ -361,6 +361,17 @@ dialog .publish-status.problem { background: #fff1e7; color: #b64806; }
 .publish-result textarea { min-height: 64px; font-size: 10px; }
 .publish-result-actions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .publish-result-actions a { text-decoration: none; }
+.share-heading { margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; }
+dialog .share-hint { margin: 8px 0 12px; }
+.share-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 64px; gap: 0 10px; align-items: end; }
+.share-options label:first-child { grid-column: 1 / -1; }
+#card-source { margin-bottom: 0; }
+dialog label:has(#card-source) { margin-top: 16px; }
+.share-options[hidden], .share-options [hidden] { display: none; }
+.share-options input[type="color"] { height: 38px; padding: 3px; cursor: pointer; }
+.share-options .toggle-row { grid-column: 1 / -1; margin-bottom: 14px; }
+.share-preview { display: flex; justify-content: center; margin: 2px 0 14px; padding: 18px 14px; border: 1px dashed #d5dcd9; border-radius: 10px; background: #f7f8f7; }
+.share-preview[hidden] { display: none; }
 .published-tours { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .published-tours summary { color: #65706b; font-size: 11px; font-weight: 600; cursor: pointer; }
 .published-tours #published-list { max-height: 190px; margin-top: 8px; overflow-y: auto; }

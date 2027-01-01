@@ -143,6 +143,14 @@ canvas, at the size chosen under Compress and export, so what is uploaded is
 always a JPEG with no camera or location details, and the server removes them
 again in case.
 
+After publishing, the dialog offers code for the person's own website: a
+styled button, a photo card, or the whole tour embedded. The button and card
+are a single link with its styling written inline (`src/share-code.js`), so
+they paste into any site builder that accepts HTML. The card's photo is a flat
+picture taken from a scene at publish time (`src/tour-card.js`): the start of
+the tour by default, or whatever the editor is showing. The same picture is
+the preview when the tour's link is shared.
+
 This is stage one, for the owner's own tours: one key allows publishing, and
 hosted tours are photos only. `npm run test:server` runs the server's tests.
 

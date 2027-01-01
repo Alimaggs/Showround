@@ -61,11 +61,15 @@ export function deleteTour(key, id) {
 // Blob. Photos go up one at a time, in scene order, and onProgress is told
 // after each. Nothing is live until the last step succeeds, so a publish that
 // fails part way leaves any earlier version of the tour exactly as it was.
-export async function publishTour({ key, manifest, tourId, photoFor, onProgress = () => {} }) {
+//
+// cards is { wide: Blob, ... }: pictures of the tour for links and previews
+// (see tour-card.js). They are an extra. One that is missing, too large or
+// turned away is left out, and the tour is published all the same.
+export async function publishTour({ key, manifest, tourId, photoFor, cards = {}, onProgress = () => {} }) {
   const upload = await call(key, '/tours', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ manifest, ...(tourId ? { tourId } : {}) }),
+    body: JSON.stringify({ manifest, cards: Object.keys(cards), ...(tourId ? { tourId } : {}) }),
   })
 
   let sent = 0
@@ -82,6 +86,16 @@ export async function publishTour({ key, manifest, tourId, photoFor, onProgress 
     })
     sent += 1
     onProgress(sent, upload.files.length)
+  }
+
+  for (const card of upload.cards || []) {
+    const picture = cards[card.shape]
+    if (!picture || picture.size > upload.maxCardBytes) continue
+    await call(key, `/tours/${upload.tourId}/uploads/${upload.version}/${card.name}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: picture,
+    }).catch(() => {})
   }
 
   return call(key, `/tours/${upload.tourId}/uploads/${upload.version}/complete`, { method: 'POST' })

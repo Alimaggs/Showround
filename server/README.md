@@ -18,6 +18,12 @@ replace and delete every tour.
 - Publishing again to the same tour keeps its link. The new version is uploaded
   beside the old one and goes live only when every photo has arrived.
 
+- A tour can carry up to three pictures of itself (`card-wide.jpg`,
+  `card-square.jpg`, `card-tall.jpg`), which the editor takes from one of its
+  scenes. They are checked like any other photo. A website can show one as a
+  link to the tour, and the wide one is the preview when the tour's link is
+  shared. Their addresses stay the same when the tour is published again.
+
 Photos only for now. A tour with a video scene is refused with a message that
 says so.
 
