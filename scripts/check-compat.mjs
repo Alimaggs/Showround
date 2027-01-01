@@ -22,7 +22,7 @@ const photo = fs.readFileSync(path.join(root, 'demo/media/bedroom.jpg'))
 const clip = fs.readFileSync(path.join(root, 'test/fixtures/clip.webm'))
 
 // Icon keys that have appeared in an export. These must always resolve.
-const SHIPPED_ICONS = ['arrow', 'arrowLeft', 'arrowUp', 'arrowDown', 'desk', 'classroom', 'school', 'door', 'stairs', 'info', 'bed', 'kitchen', 'bath', 'tree', 'car', 'star', 'eye', 'play']
+const SHIPPED_ICONS = ['arrow', 'arrowLeft', 'arrowUp', 'arrowDown', 'desk', 'classroom', 'school', 'blocks', 'door', 'stairs', 'info', 'bed', 'kitchen', 'bath', 'tree', 'car', 'star', 'eye', 'play']
 const DEFAULT_THEME = { hotspot: '#eeff66', info: '#62c2cc' }
 
 async function zipOf(manifest, media) {

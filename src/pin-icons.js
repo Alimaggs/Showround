@@ -41,6 +41,7 @@ export const pinIcons = {
   monitor: { label: 'Computer', path: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8.5 20.5h7M12 16v4.5"/>' },
   desk: { label: 'Reception / office desk', path: '<path d="M2.5 8h19M4.5 8v12M19.5 8v12M12.5 8v8.5h7M12.5 12.2h7M15.5 10.1h1M15.5 14.3h1"/>' },
   classroom: { label: 'Classroom board', path: '<rect x="3.5" y="4" width="17" height="11" rx="1"/><path d="M9.5 15 8 20.5M14.5 15l1.5 5.5M7 8h6.5M7 11h4"/>' },
+  blocks: { label: 'Nursery / building blocks', path: '<rect x="2.5" y="9.5" width="11.5" height="11.5" rx="1.2"/><path d="M14 13.5h6.5a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1H14M8.25 2.5 4 8h8.5zM5.6 18.3l2.65-6 2.65 6M6.6 16.2h3.3"/>' },
   school: { label: 'School / learning', path: '<path d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.6v4.4c1.5 1.4 3.4 2 5.5 2s4-.6 5.5-2v-4.4M21.5 9.5v5"/>' },
 
   bath: { label: 'Bathroom', path: '<path d="M12 3.2c0 0 6.2 6.6 6.2 10.6a6.2 6.2 0 0 1-12.4 0C5.8 9.8 12 3.2 12 3.2z"/>' },

@@ -12,8 +12,8 @@ export const releases = [
     title: 'More icons for pins',
     notes: [
       'Arrows now come in all four directions: up, down, left and right.',
-      'New icons for a reception or office desk, a classroom board and a school cap.',
-      'Search the icon picker for "arrow", "office", "reception", "classroom" or "school" to find them.',
+      'New icons for a reception or office desk, a classroom board, a school cap and children\'s building blocks.',
+      'Search the icon picker for "arrow", "office", "reception", "classroom", "school" or "nursery" to find them.',
     ],
   },
   {
