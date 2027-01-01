@@ -362,6 +362,7 @@ dialog .publish-status.problem { background: #fff1e7; color: #b64806; }
 .publish-result-actions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .publish-result-actions a { text-decoration: none; }
 .share-heading { margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; }
+#share-kinds { grid-template-columns: repeat(4, 1fr); }
 dialog .share-hint { margin: 8px 0 12px; }
 .share-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 64px; gap: 0 10px; align-items: end; }
 .share-options label:first-child { grid-column: 1 / -1; }

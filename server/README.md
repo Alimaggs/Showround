@@ -23,6 +23,11 @@ replace and delete every tour.
   scenes. They are checked like any other photo. A website can show one as a
   link to the tour, and the wide one is the preview when the tour's link is
   shared. Their addresses stay the same when the tour is published again.
+- A tour can also carry `card-strip.jpg`, a long band of one scene. With it,
+  `/t/<id>/teaser.html` is a small page for a website to show in a frame: it
+  pans across the scene and opens the tour when clicked (`teaser.js`). The
+  page has no script. Its wording, colour and style come from its address
+  and are checked and escaped before they are written into it.
 
 Photos only for now. A tour with a video scene is refused with a message that
 says so.

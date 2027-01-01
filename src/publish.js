@@ -65,11 +65,12 @@ export function deleteTour(key, id) {
 // cards is { wide: Blob, ... }: pictures of the tour for links and previews
 // (see tour-card.js). They are an extra. One that is missing, too large or
 // turned away is left out, and the tour is published all the same.
-export async function publishTour({ key, manifest, tourId, photoFor, cards = {}, onProgress = () => {} }) {
+// teaser says how the strip among them moves: 'loop' or 'sweep'.
+export async function publishTour({ key, manifest, tourId, photoFor, cards = {}, teaser = null, onProgress = () => {} }) {
   const upload = await call(key, '/tours', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ manifest, cards: Object.keys(cards), ...(tourId ? { tourId } : {}) }),
+    body: JSON.stringify({ manifest, cards: Object.keys(cards), ...(teaser ? { teaser } : {}), ...(tourId ? { tourId } : {}) }),
   })
 
   let sent = 0

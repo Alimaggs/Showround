@@ -7,6 +7,16 @@
 
 export const releases = [
   {
+    version: '0.17.0',
+    date: '2027-01-01',
+    title: '360° photos only for now',
+    notes: [
+      'New scenes are 360° photos. Adding video is switched off for the time being, and will come back later.',
+      'If you choose or drop a video, Showround tells you and adds any photos you chose with it.',
+      'Tours you have already made are not affected. A tour with video scenes still opens, plays, exports and imports as before.',
+    ],
+  },
+  {
     version: '0.16.0',
     date: '2027-01-01',
     title: 'More icons for pins',

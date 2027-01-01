@@ -9,11 +9,16 @@ import { compressedFrom, parseTourZip, refFrom, refsFrom, viewFrom, viewLimitFro
 import { deleteMedia, loadProject, putMedia, saveProject } from './project-store.js'
 import { compressPhoto, exportSizes, formatBytes, jpegNameFor, republishedPhoto } from './compress-photo.js'
 import { deleteTour, listTours, publishEnabled, publishTour, rememberKey, storedKey } from './publish.js'
-import { buttonCode, buttonStyles, cardCode, defaultShare, shareOptions } from './share-code.js'
-import { cardShapes, renderTourCards } from './tour-card.js'
+import { buttonCode, buttonStyles, cardCode, defaultShare, shareOptions, teaserAddress, teaserCode } from './share-code.js'
+import { cardShapes, renderTourCards, renderTourStrip } from './tour-card.js'
 import { currentRelease, releases } from './changelog.js'
 import chaosCreatedLogo from './assets/chaos-created-logo.png'
 import './style.css'
+
+// New scenes are photos only for now. Video scenes still play, edit, import
+// and export, so a tour made before this, or a backup that contains video,
+// opens exactly as it did. Set this to true to take new videos again.
+const VIDEO_UPLOADS = false
 
 const icons = {
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"/></svg>',
@@ -116,14 +121,14 @@ document.querySelector('#app').innerHTML = `
           <span class="eyebrow">Tour content</span>
           <h2>Scenes <span id="scene-count">0</span></h2>
         </div>
-        <button class="icon-button compact" id="add-scenes" aria-label="Add media">${icons.plus}</button>
+        <button class="icon-button compact" id="add-scenes" aria-label="Add 360° photos">${icons.plus}</button>
       </div>
-      <input id="media-input" type="file" accept="video/*,image/*" multiple hidden>
+      <input id="media-input" type="file" accept="${VIDEO_UPLOADS ? 'video/*,' : ''}image/*" multiple hidden>
       <input id="import-input" type="file" accept=".zip,application/zip" hidden>
       <div class="scene-list" id="scene-list"></div>
       <button class="upload-card" id="upload-card">
         <span class="upload-icon">${icons.upload}</span>
-        <span><strong>Add 360° media</strong><small>MP4, WebM, MOV, JPG or PNG</small></span>
+        <span><strong>Add 360° photos</strong><small>JPG or PNG. Video is coming later.</small></span>
       </button>
       <div class="sidebar-tip">
         <span>${icons.hotspot}</span>
@@ -147,11 +152,11 @@ document.querySelector('#app').innerHTML = `
         <div id="viewer"></div>
         <div class="empty-viewer" id="empty-viewer">
           <span class="empty-orbit">${icons.camera360}</span>
-          <h1>Turn 360° media into a journey</h1>
-          <p>Upload 360° videos or photos, then connect scenes with interactive hotspots.</p>
-          <button class="button primary large" id="empty-upload">${icons.upload} Upload media</button>
+          <h1>Turn 360° photos into a journey</h1>
+          <p>Upload 360° photos, then connect scenes with interactive hotspots.</p>
+          <button class="button primary large" id="empty-upload">${icons.upload} Upload photos</button>
         </div>
-        <div class="drop-overlay" id="drop-overlay">${icons.upload}<strong>Drop videos or photos to add scenes</strong></div>
+        <div class="drop-overlay" id="drop-overlay">${icons.upload}<strong>Drop 360° photos to add scenes</strong></div>
         <div class="hotspot-layer" id="hotspot-layer"></div>
         <div class="off-limits" id="off-limits" hidden>Visitors cannot turn this far</div>
         <div class="add-instruction" id="add-instruction">Click anywhere to place the hotspot <kbd>Esc</kbd> to cancel</div>
@@ -177,7 +182,7 @@ document.querySelector('#app').innerHTML = `
         <div class="timeline-details">
           <div class="scene-meta">
             <span class="scene-thumb mini" id="timeline-thumb"><span>360°</span></span>
-            <div><strong id="timeline-title">Choose a scene</strong><small id="timeline-info">Upload media to get started</small></div>
+            <div><strong id="timeline-title">Choose a scene</strong><small id="timeline-info">Upload photos to get started</small></div>
           </div>
           <div class="hotspot-summary"><span id="hotspot-count">0 interactions</span><small>Interactions remain visible throughout the scene</small></div>
         </div>
@@ -392,6 +397,7 @@ document.querySelector('#app').innerHTML = `
         <div class="segmented" id="share-kinds" role="group" aria-label="What to add to your website">
           <button type="button" data-share="button">Button</button>
           <button type="button" data-share="card">Photo card</button>
+          <button type="button" data-share="teaser">Live teaser</button>
           <button type="button" data-share="embed">Whole tour</button>
         </div>
         <p class="field-hint share-hint" id="share-hint"></p>
@@ -740,9 +746,13 @@ function ensureRefs() {
 }
 
 async function addFiles(files) {
-  const media = [...files].filter((file) => file.type.startsWith('video/') || file.type.startsWith('image/'))
+  const all = [...files]
+  const videos = all.filter((file) => file.type.startsWith('video/'))
+  const media = all.filter((file) => file.type.startsWith('image/') || (VIDEO_UPLOADS && file.type.startsWith('video/')))
+  const leftOut = VIDEO_UPLOADS ? 0 : videos.length
   if (!media.length) {
-    notify('Choose one or more 360° videos or photos')
+    notify(leftOut ? 'Video is coming later. For now, add 360° photos.'
+      : VIDEO_UPLOADS ? 'Choose one or more 360° videos or photos' : 'Choose one or more 360° photos')
     return
   }
 
@@ -767,7 +777,8 @@ async function addFiles(files) {
 
   if (!state.activeSceneId) selectScene(state.scenes[0].id)
   renderScenes()
-  notify(`${media.length} scene${media.length === 1 ? '' : 's'} added`)
+  notify(`${media.length} scene${media.length === 1 ? '' : 's'} added`
+    + (leftOut ? `. Video is coming later, so ${leftOut === 1 ? 'the video was' : `${leftOut} videos were`} left out.` : ''))
 }
 
 function renderScenes() {
@@ -975,7 +986,7 @@ function showEmptyStage() {
   $('#timeline-panel').classList.remove('still')
   $('#active-scene-name').textContent = 'No scene selected'
   $('#timeline-title').textContent = 'Choose a scene'
-  $('#timeline-info').textContent = 'Upload media to get started'
+  $('#timeline-info').textContent = 'Upload photos to get started'
   $('#timeline-thumb').style.backgroundImage = ''
   $('#timeline-thumb').querySelector('span').textContent = '360°'
   $('#empty-viewer').hidden = false
@@ -2134,10 +2145,13 @@ async function runPublish() {
     const from = cardSource($('#card-source').value)
     state.cardView = from.keep
     const cards = from.scene ? await renderTourCards(from.scene.file, from.view) : {}
+    const strip = from.scene ? await renderTourStrip(from.scene.file, from.view, from.scene.viewLimit) : null
+    if (strip) cards.strip = strip.blob
     const tour = await publishTour({
       key,
       manifest,
       cards,
+      teaser: strip?.mode,
       tourId: $('#publish-target').value || null,
       async photoFor(sceneId) {
         const scene = scenes.find((item) => item.id === sceneId)
@@ -2212,19 +2226,23 @@ function renderShare() {
   if (!sharedTour) return
   const options = state.share
   const card = shareKind === 'card'
-  const picture = sharedTour.cards?.[options.shape]
+  const teaser = shareKind === 'teaser'
+  const picture = teaser ? sharedTour.teaserUrl : sharedTour.cards?.[options.shape]
   document.querySelectorAll('#share-kinds [data-share]').forEach((button) => button.classList.toggle('selected', button.dataset.share === shareKind))
-  $('#share-options').hidden = shareKind === 'embed' || (card && !picture && !Object.keys(sharedTour.cards || {}).length)
-  $('#share-shape-field').hidden = !card
-  $('#share-name-field').hidden = !card
+  $('#share-options').hidden = shareKind === 'embed' || ((card || teaser) && !picture && !Object.keys(sharedTour.cards || {}).length)
+  $('#share-shape-field').hidden = !card && !teaser
+  $('#share-name-field').hidden = !card && !teaser
   $('#share-hint').textContent = shareKind === 'button' ? 'A button that opens the tour in a new tab.'
     : shareKind === 'embed' ? 'The tour itself, inside your page.'
+      : teaser && picture ? (sharedTour.teaser ? 'A moving view that pans slowly across the scene and opens the tour in a new tab. It is much lighter than the whole tour, so it suits a home page.' : 'This teaser shows a still photo, because its scene is fixed in place or the tour was last published before teasers could move. Publish an update from a scene that can turn to make it move.')
+      : teaser ? 'This tour has no teaser yet. Publish an update to make one.'
       : picture ? 'A photo from the tour that opens it in a new tab. Publishing an update refreshes the photo wherever the card is used.'
         : 'This tour has no photo for its card yet. Publish an update to make one.'
 
   const code = shareKind === 'button' ? buttonCode(sharedTour, options)
     : shareKind === 'embed' ? embedCodeFor(sharedTour)
-      : picture ? cardCode(sharedTour, options, picture) : ''
+      : teaser ? (picture ? teaserCode(sharedTour, options) : '')
+        : picture ? cardCode(sharedTour, options, picture) : ''
   $('#share-code').value = code
   $('#share-code-field').hidden = !code
   $('#copy-share-code').hidden = !code
@@ -2235,7 +2253,8 @@ function renderShare() {
   const preview = $('#share-preview')
   const root = preview.shadowRoot || preview.attachShadow({ mode: 'open' })
   preview.hidden = shareKind === 'embed' || !code
-  root.innerHTML = preview.hidden ? '' : (card ? cardCode(sharedTour, options, `${picture}?v=${encodeURIComponent(sharedTour.version)}`) : code)
+  root.innerHTML = preview.hidden ? '' : card ? cardCode(sharedTour, options, `${picture}?v=${encodeURIComponent(sharedTour.version)}`)
+    : teaser ? teaserCode(sharedTour, options, `${teaserAddress(sharedTour, options)}&v=${encodeURIComponent(sharedTour.version)}`) : code
 }
 
 function updateShare() {

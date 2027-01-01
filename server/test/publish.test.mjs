@@ -281,6 +281,41 @@ test('a tour can carry pictures of itself for links and shared previews', async 
   assert.ok(!(await (await fetch(tour.url)).text()).includes('og:image'))
 })
 
+test('a tour with a strip has a live teaser, and the address cannot add markup to it', async () => {
+  const started = await (await api('/tours', { method: 'POST', body: JSON.stringify({ manifest: tourOf({ name: 'Oaks & "Acorns"' }), cards: ['wide', 'strip'], teaser: 'loop' }) })).json()
+  const at = `/tours/${started.tourId}/uploads/${started.version}`
+  for (const file of started.files) assert.equal((await api(`${at}/${file.name}`, { method: 'PUT', body: photo })).status, 200)
+  assert.equal((await api(`${at}/card-wide.jpg`, { method: 'PUT', body: card })).status, 200)
+  // A strip may be as wide as a 360° photo, which a card may not.
+  assert.equal((await api(`${at}/card-strip.jpg`, { method: 'PUT', body: photo })).status, 200)
+  const tour = await (await api(`${at}/complete`, { method: 'POST' })).json()
+  assert.equal(tour.teaser, 'loop')
+  assert.equal(tour.teaserUrl, `${tour.url}teaser.html`)
+
+  const hostile = new URLSearchParams({ label: '</span><script>alert(1)</script>', color: 'red;background:url(//evil)', style: '"><img src=x>' })
+  const response = await fetch(`${tour.teaserUrl}?${hostile}`)
+  assert.equal(response.status, 200)
+  assert.ok(!response.headers.get('content-security-policy').includes('script-src'), 'with default-src none, no script can run')
+  assert.match(response.headers.get('content-security-policy'), /default-src 'none'/)
+  const page = await response.text()
+  assert.ok(!page.includes('<script'))
+  assert.ok(!page.includes('evil'))
+  assert.ok(!page.includes('<img src=x'))
+  assert.ok(page.includes('&#60;/span&#62;&#60;script&#62;alert(1)&#60;/script&#62;'))
+  assert.ok(page.includes('Oaks &#38; &#34;Acorns&#34;'))
+  assert.ok(page.includes('class="strip loop"'))
+  assert.ok(page.includes('background: #f17022'), 'a colour that is not a colour falls back to the default')
+
+  const plain = await (await fetch(`${tour.teaserUrl}?color=247b84&style=pill&name=0`)).text()
+  assert.ok(plain.includes('background: #247b84'))
+  assert.ok(!plain.includes('<strong>'))
+
+  // No strip: a still picture. No pictures at all: no teaser.
+  const still = await publish(tourOf(), { tourId: tour.id })
+  assert.equal(still.teaserUrl, null)
+  assert.equal((await fetch(tour.teaserUrl)).status, 404)
+})
+
 test('a photo larger than the limit is refused before it is stored', () => {
   assert.throws(() => cleanJpeg(photo, { maxPixels: 100 }), /pixels/)
   const cleaned = cleanJpeg(photo)

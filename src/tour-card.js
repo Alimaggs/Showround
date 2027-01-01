@@ -86,3 +86,58 @@ export async function renderTourCards(file, view, shapes = Object.keys(cardShape
   }
   return cards
 }
+
+// The long picture the live teaser pans across: a band of the scene around
+// the horizon, straight from the 360° photo. Near the horizon a 360° photo is
+// close to what a turning camera sees, so it needs no 3D drawing.
+//
+// A scene that turns all the way round gives a full circle, which the teaser
+// loops. A scene limited to part of a circle gives only that part, which the
+// teaser pans to the end of and back, so a teaser never shows what the tour
+// itself keeps out of sight. A scene fixed in place gives nothing: the teaser
+// shows a still picture instead.
+//
+// Resolves to { blob, mode } or null. Never rejects.
+const STRIP_HEIGHT = 640
+const STRIP_BAND = 64 // degrees, top to bottom
+const STRIP_LEAD = 57 // degrees shown to the left of the starting direction
+
+export async function renderTourStrip(file, view, limit) {
+  let bitmap
+  try {
+    const range = limit ? Number(limit.range) : 360
+    if (!(range > 0)) return null
+    const full = range >= 360
+    const degrees = full ? 360 : range
+    const from = full ? (Number(view?.yaw) || 0) - STRIP_LEAD : Number(limit.yaw) - range / 2
+    const pitch = Math.max(-25, Math.min(25, Number(full ? view?.pitch : limit.pitch) || 0))
+
+    bitmap = await createImageBitmap(file)
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(STRIP_HEIGHT * degrees / STRIP_BAND)
+    canvas.height = STRIP_HEIGHT
+    const context = canvas.getContext('2d')
+    context.imageSmoothingQuality = 'high'
+
+    // Yaw 0 is the left edge of the photo and each degree is the same width.
+    const sourceY = Math.max(0, Math.min(1 - STRIP_BAND / 180, (90 - pitch - STRIP_BAND / 2) / 180)) * bitmap.height
+    const sourceHeight = bitmap.height * STRIP_BAND / 180
+    const perDegree = bitmap.width / 360
+    let drawn = 0
+    let yaw = ((from % 360) + 360) % 360
+    // In up to two pieces, since the band may run off the right edge of the
+    // photo and carry on from the left.
+    while (drawn < degrees - 0.001) {
+      const piece = Math.min(degrees - drawn, 360 - yaw)
+      context.drawImage(bitmap, yaw * perDegree, sourceY, piece * perDegree, sourceHeight, drawn / degrees * canvas.width, 0, piece / degrees * canvas.width + 1, canvas.height)
+      drawn += piece
+      yaw = 0
+    }
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8))
+    return blob?.type === 'image/jpeg' ? { blob, mode: full ? 'loop' : 'sweep' } : null
+  } catch {
+    return null
+  } finally {
+    bitmap?.close?.()
+  }
+}

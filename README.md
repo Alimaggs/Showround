@@ -6,7 +6,7 @@ Showround is a browser-based editor for turning 360-degree videos and photos int
 
 ## Media
 
-Scenes can be 360-degree video (MP4, WebM, MOV) or 360-degree stills (JPG, PNG, WebP), and a single tour can mix both. Stills are shown without the playback transport, and their interactions stay on screen for as long as the scene is open. Equirectangular source images larger than the GPU texture limit are downscaled to fit before they are uploaded to the sphere.
+New scenes are 360-degree stills (JPG, PNG, WebP) only for now: `VIDEO_UPLOADS` in `src/main.js` is off, so the editor turns away videos that are chosen or dropped. Everything else about video is still in place, so tours that already contain 360-degree video (MP4, WebM, MOV) open, play, import and export as before, and a tour can mix both. Stills are shown without the playback transport, and their interactions stay on screen for as long as the scene is open. Equirectangular source images larger than the GPU texture limit are downscaled to fit before they are uploaded to the sphere.
 
 ## Interactions
 
@@ -150,6 +150,13 @@ they paste into any site builder that accepts HTML. The card's photo is a flat
 picture taken from a scene at publish time (`src/tour-card.js`): the start of
 the tour by default, or whatever the editor is showing. The same picture is
 the preview when the tour's link is shared.
+
+A fourth choice, the live teaser, is a frame showing a small page from the
+tours server that pans across the scene. The editor cuts a band around the
+horizon out of the 360° photo for it (`renderTourStrip` in
+`src/tour-card.js`). A scene limited to part of a circle gives only that part,
+so a teaser never shows what the tour keeps out of sight, and a scene fixed in
+place gives a still picture.
 
 This is stage one, for the owner's own tours: one key allows publishing, and
 hosted tours are photos only. `npm run test:server` runs the server's tests.

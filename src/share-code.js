@@ -19,7 +19,7 @@ export const defaultShare = { style: 'solid', label: 'Take the virtual tour', co
 
 const FONT = "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"
 
-const escape = (value) => String(value).replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`)
+const escape = (value) => String(value).replace(/[&<>"']/g, (character) => (character === '&' ? '&amp;' : `&#${character.charCodeAt(0)};`))
 
 // A small "look all the way round" mark, drawn in the colour of the text.
 const icon = (size) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><ellipse cx="12" cy="12" rx="9" ry="4.2"/><path d="M12 3a9 9 0 0 1 0 18a9 9 0 0 1 0-18"/></svg>`
@@ -49,6 +49,22 @@ function buttonLook({ style, color }, size) {
 export function buttonCode(tour, value) {
   const options = shareOptions(value)
   return `<a href="${escape(tour.url)}" target="_blank" rel="noopener" style="${buttonLook(options, 'large')}">${icon(20)}${escape(options.label)}</a>`
+}
+
+// The live teaser is a small page on the tours server, shown in a frame. The
+// choices travel in its address, and the server checks them again.
+export function teaserAddress(tour, value) {
+  const options = shareOptions(value)
+  const query = new URLSearchParams({ label: options.label, color: options.color.slice(1), style: options.style })
+  if (!options.showName) query.set('name', '0')
+  return `${tour.teaserUrl}?${query}`
+}
+
+export function teaserCode(tour, value, address = teaserAddress(tour, value)) {
+  const options = shareOptions(value)
+  const frames = { wide: ['640px', '16/9'], square: ['480px', '1/1'], tall: ['380px', '3/4'] }
+  const [width, ratio] = frames[options.shape]
+  return `<iframe src="${escape(address)}" title="${escape(tour.name || 'Virtual tour')}" loading="lazy" style="display:block;width:100%;max-width:${width};aspect-ratio:${ratio};height:auto;border:0;border-radius:14px"></iframe>`
 }
 
 // cardUrl is the picture's address. The button over the photo is always

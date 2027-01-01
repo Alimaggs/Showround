@@ -31,14 +31,16 @@ import { embedHtml, playerHtml, playerScript, playerStyles, withPlainBranding } 
 import { pinIcons } from '../src/pin-icons.js'
 import { cleanJpeg } from './jpeg.js'
 import { publishedManifest, Refused } from './manifest.js'
+import { TEASER_MODES, TEASER_POLICY, teaserHtml, teaserOptions } from './teaser.js'
 
 const TOUR_ID = /^[a-z2-7]{16}$/
 const VERSION = /^v[a-z0-9]{10,24}$/
 const PHOTO = /^[0-9]{3}\.jpg$/
-const CARD = /^card-(wide|square|tall)\.jpg$/
-const CARD_SHAPES = ['wide', 'square', 'tall']
+// "strip" is the long picture the live teaser pans across (see teaser.js).
+const CARD = /^card-(wide|square|tall|strip)\.jpg$/
+const CARD_SHAPES = ['wide', 'square', 'tall', 'strip']
 // A card is a small picture for a web page, not a 360° photo.
-const CARD_LIMITS = { bytes: 2 * 1024 * 1024, pixels: 2400 }
+const CARD_LIMITS = { bytes: 2 * 1024 * 1024, pixels: 2400, stripPixels: 4096 }
 const DAY = 24 * 60 * 60 * 1000
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`)
@@ -120,7 +122,9 @@ export function createApp({ config, storage, log = console }) {
   const tourUrls = (request, id, meta) => {
     const base = `${config.toursOrigin || originOf(request)}/t/${id}/`
     const cards = Object.fromEntries(cardsOf(meta).map((shape) => [shape, `${base}card-${shape}.jpg`]))
-    return { url: base, embedUrl: `${base}embed.html`, cards }
+    // A teaser needs something to show: the strip, or the wide card as a still.
+    const teaserUrl = cards.strip || cards.wide ? `${base}teaser.html` : null
+    return { url: base, embedUrl: `${base}embed.html`, cards, teaserUrl }
   }
 
   // Stored values are checked again on the way out, so a meta.json that was
@@ -198,7 +202,8 @@ export function createApp({ config, storage, log = console }) {
     const { manifest, files: expected } = publishedManifest(input?.manifest, config.limits, `./media/${version}/`)
     // Cards are optional: a tour is published whether or not they arrive.
     const cards = Array.isArray(input?.cards) ? CARD_SHAPES.filter((shape) => input.cards.includes(shape)) : []
-    await writeJson(`tours/${id}/${version}/pending.json`, { manifest, files: expected, cards, createdAt: Date.now() })
+    const teaser = TEASER_MODES.includes(input?.teaser) ? input.teaser : null
+    await writeJson(`tours/${id}/${version}/pending.json`, { manifest, files: expected, cards, teaser, createdAt: Date.now() })
     sendJson(response, 201, {
       tourId: id,
       version,
@@ -221,7 +226,7 @@ export function createApp({ config, storage, log = console }) {
     const card = CARD.exec(name)
     if (card) {
       if (!pending.cards?.includes(card[1])) throw new Refused('That picture is not part of this tour.', 404)
-      const picture = cleanJpeg(await bodyOf(request, CARD_LIMITS.bytes), { maxPixels: CARD_LIMITS.pixels })
+      const picture = cleanJpeg(await bodyOf(request, CARD_LIMITS.bytes), { maxPixels: card[1] === 'strip' ? CARD_LIMITS.stripPixels : CARD_LIMITS.pixels })
       await storage.put(`tours/${id}/${version}/${name}`, picture.bytes, 'image/jpeg')
       return sendJson(response, 200, { name, bytes: picture.bytes.length })
     }
@@ -256,6 +261,7 @@ export function createApp({ config, storage, log = console }) {
       bytes,
       branding: pending.manifest.branding === 'minimal' ? 'minimal' : 'full',
       cards,
+      teaser: cards.includes('strip') && TEASER_MODES.includes(pending.teaser) ? pending.teaser : null,
       createdAt: previous?.createdAt || now,
       updatedAt: now,
     }
@@ -329,7 +335,7 @@ export function createApp({ config, storage, log = console }) {
 
   // ---- the visitor's side --------------------------------------------------
 
-  async function handleTour(request, response, parts, folder) {
+  async function handleTour(request, response, parts, folder, query) {
     if (request.method !== 'GET' && request.method !== 'HEAD') throw new Refused('Not found.', 404)
     const [id, ...rest] = parts
     const meta = TOUR_ID.test(id || '') ? await liveTour(id) : null
@@ -343,6 +349,22 @@ export function createApp({ config, storage, log = console }) {
       'Content-Security-Policy': TOUR_POLICY,
       // Reachable by its link, but not offered to search engines.
       'X-Robots-Tag': 'noindex, nofollow',
+    }
+
+    if (name === 'teaser.html') {
+      const urls = tourUrls(request, id, meta)
+      if (!urls.teaserUrl) throw new Refused('Not found.', 404)
+      const moving = urls.cards.strip && TEASER_MODES.includes(meta.teaser)
+      const versioned = (address) => `${address}?v=${meta.version}`
+      const page = teaserHtml({
+        name: String(meta.name || 'Virtual tour').slice(0, 120),
+        url: urls.url,
+        strip: moving ? versioned(urls.cards.strip) : null,
+        mode: meta.teaser,
+        still: urls.cards.wide ? versioned(urls.cards.wide) : urls.cards.strip && versioned(urls.cards.strip),
+        options: teaserOptions(query),
+      })
+      return send(response, 200, page, { ...headers, 'Content-Security-Policy': TEASER_POLICY, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' })
     }
 
     const file = Object.hasOwn(files, name) ? files[name] : null
@@ -428,7 +450,7 @@ export function createApp({ config, storage, log = console }) {
       }
       if (parts[0] === 't') {
         if (config.apiHost && toursHost && host !== toursHost) throw new Refused('Not found.', 404)
-        return await handleTour(request, response, parts.slice(1), url.pathname.endsWith('/'))
+        return await handleTour(request, response, parts.slice(1), url.pathname.endsWith('/'), url.searchParams)
       }
       throw new Refused('Not found.', 404)
     } catch (error) {
