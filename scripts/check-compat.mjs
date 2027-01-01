@@ -179,6 +179,24 @@ const fixtures = [
     },
   },
   {
+    // Showround 0.14.0: a scene left off the scene menu.
+    name: 'v2-off-menu',
+    expect: { version: 2, kinds: ['photo', 'photo'], theme: DEFAULT_THEME, entryView: null },
+    media: { 'media/a.jpg': photo, 'media/b.jpg': photo },
+    manifest: {
+      version: 2,
+      name: 'Off menu',
+      entrySceneId: 's-a',
+      scenes: [
+        { id: 's-a', kind: 'photo', name: 'Lounge', fileName: 'a.jpg', src: './media/a.jpg', duration: 0, hotspots: [{ id: 'h1', type: 'hotspot', label: 'Corridor', targetSceneId: 's-b', time: 0, icon: 'arrow', yaw: 0, pitch: 0 }] },
+        { id: 's-b', hideFromMenu: true, kind: 'photo', name: 'Corridor', fileName: 'b.jpg', src: './media/b.jpg', duration: 0, hotspots: [] },
+      ],
+    },
+    extra(tour, check) {
+      check(JSON.stringify(tour.scenes.map((scene) => scene.hideFromMenu)) === JSON.stringify([false, true]), `hideFromMenu ${tour.scenes.map((scene) => scene.hideFromMenu)}`)
+    },
+  },
+  {
     // Views that are malformed or out of range should be cleaned up or
     // dropped, never passed through to the viewer.
     name: 'v2-bad-views',
@@ -249,6 +267,7 @@ async function checkTour(label, bytes, expect, extra) {
   if (!label.includes('compressed')) check(tour.compressed === null, 'a tour without the marker is not treated as compressed')
   if (!label.includes('refs')) check(tour.showRefs === false && tour.scenes.every((scene) => scene.ref === null), 'a tour without references shows none')
   if (!label.includes('branding')) check(tour.branding === 'full', 'a tour without the setting keeps full branding')
+  if (!label.includes('off-menu')) check(tour.scenes.every((scene) => scene.hideFromMenu === false), 'a tour without the setting lists every scene')
   if (extra) extra(tour, check)
   if (expect.entryView === null) {
     const stray = tour.scenes.flatMap((scene) => scene.hotspots).filter((h) => h.targetView && label.startsWith('v1'))

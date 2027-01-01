@@ -21,6 +21,8 @@
 //                             visitors (0.11.0)
 //                retiredRefs  references of deleted scenes, so they are not
 //                             given to another scene (0.11.0)
+//                hideFromMenu on a scene, true when it is left off the scene
+//                             menu and reached only through hotspots (0.14.0)
 //                branding     "minimal" when the Showround branding was
 //                             swapped for a small credit line (0.12.0)
 //                compressed   present when the photos are reduced copies made
@@ -122,6 +124,7 @@ export async function parseTourZip(zip) {
       id: scene.id || null,
       // Null for tours from before references. The editor issues one.
       ref: refFrom(scene.ref),
+      hideFromMenu: scene.hideFromMenu === true,
       // Version 1 had no kind, and every scene in it was video.
       kind: scene.kind === 'photo' ? 'photo' : 'video',
       name: scene.name || fileName.replace(/\.[^.]+$/, ''),

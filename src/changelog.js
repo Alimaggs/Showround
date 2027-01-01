@@ -7,6 +7,17 @@
 
 export const releases = [
   {
+    version: '0.14.0',
+    date: '2027-01-01',
+    title: 'Choose which scenes are on the menu',
+    notes: [
+      'Each scene in the Scenes list has an eye button that hides it from the scene menu on the published tour. Use it for corridors and landings, so the menu lists only the main rooms.',
+      'A hidden scene is still part of the tour. Visitors pass through it by following hotspots, and the menu shows its name while they are there.',
+      'Showround warns you if you hide a scene that no hotspot leads to, since visitors could not reach it.',
+      'The buttons on each row now sit over the end of the name when you point at it, which leaves more room for long scene names.',
+    ],
+  },
+  {
     version: '0.13.0',
     date: '2027-01-01',
     title: 'Full screen for embedded tours',

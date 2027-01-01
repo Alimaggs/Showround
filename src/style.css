@@ -113,14 +113,21 @@ h2, h3, p { margin: 0; }
 .scene-item.active { background: var(--ice); border-color: #bde4e8; }
 .scene-open { flex: 1; min-width: 0; display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 10px; padding: 8px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .scene-open:focus-visible { outline: 2px solid #62c2cc; outline-offset: -2px; }
-.scene-rename, .scene-delete { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: #7d8783; cursor: pointer; opacity: 0; }
-.scene-delete { margin-right: 6px; }
-.scene-rename svg, .scene-delete svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.scene-item:hover .scene-rename, .scene-rename:focus-visible, .scene-item:hover .scene-delete, .scene-delete:focus-visible { opacity: 1; }
-.scene-rename:hover { background: #ffffffcc; color: #26302c; }
-.scene-delete:hover { background: #fff1e7; color: #b64806; }
-.preview-mode .scene-rename, .preview-mode .scene-delete { display: none; }
-@media (hover: none) { .scene-rename, .scene-delete { opacity: 1; } }
+/* The row's buttons lie over the end of the name and appear on hover, so
+   three of them cost the name no width the rest of the time. */
+.scene-actions { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; padding-left: 4px; border-radius: 8px; background: inherit; opacity: 0; }
+.scene-item:hover .scene-actions, .scene-actions:focus-within { opacity: 1; }
+.scene-actions button { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: #7d8783; cursor: pointer; }
+.scene-actions svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.scene-actions button:hover { background: #ffffffcc; color: #26302c; }
+.scene-actions .scene-delete:hover { background: #fff1e7; color: #b64806; }
+.preview-mode .scene-actions { display: none; }
+@media (hover: none) {
+  .scene-actions { position: static; transform: none; opacity: 1; margin-right: 6px; }
+}
+.scene-item.off-menu .scene-copy strong { color: #7d8783; }
+.scene-off-menu { position: absolute; z-index: 1; right: 4px; top: 4px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: #152b22c7; color: #fff; }
+.scene-off-menu svg { width: 11px; height: 11px; stroke-width: 2; }
 .scene-item.is-renaming { background: #fff; border-color: #62c2cc; box-shadow: 0 0 0 3px #62c2cc33; }
 .scene-item.is-renaming .scene-open { cursor: default; }
 .scene-name-input { display: block; width: 100%; margin: -3px 0 2px -5px; padding: 2px 5px; border: 1px solid #cfd8d4; border-radius: 5px; background: #fff; color: inherit; font: inherit; font-size: 12px; font-weight: 700; outline: none; }

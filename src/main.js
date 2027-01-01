@@ -28,6 +28,8 @@ const icons = {
   pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3zM14.5 7.5l3 3"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 4l16 16"/></svg>',
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>',
   camera360: '<svg class="orbit-mark" viewBox="0 0 40 40" aria-hidden="true"><g transform="rotate(-15 20 20)"><path class="orbit-arc" d="M29.83 13.12A12 12 0 1 0 20 32"/><path class="orbit-head" d="M19.5 26.3 27.6 32 19.5 37.7Z"/></g><circle class="orbit-core" cx="20" cy="20" r="3.6"/></svg>',
 }
@@ -694,6 +696,7 @@ function renderScenes() {
       <span class="scene-thumb" ${scene.thumbnail ? `style="background-image:url('${scene.thumbnail}')"` : ''}>
         <span>${isPhotoScene(scene) ? 'Photo' : '360°'}</span>
         <b>${index + 1}</b>
+        ${scene.hideFromMenu ? `<i class="scene-off-menu" title="Hidden from the scene menu">${icons.eyeOff}</i>` : ''}
       </span>`
     const meta = `<small>${sceneMeta(scene)} · ${scene.hotspots.length} interaction${scene.hotspots.length === 1 ? '' : 's'}</small>`
     // An input cannot sit inside a button, so a row being renamed swaps its
@@ -711,7 +714,7 @@ function renderScenes() {
         </div>`
     }
     return `
-      <div class="scene-item ${scene.id === state.activeSceneId ? 'active' : ''}">
+      <div class="scene-item ${scene.id === state.activeSceneId ? 'active' : ''} ${scene.hideFromMenu ? 'off-menu' : ''}">
         <button class="scene-open" data-scene="${scene.id}">
           ${thumb}
           <span class="scene-copy">
@@ -719,12 +722,17 @@ function renderScenes() {
             ${meta}
           </span>
         </button>
-        <button class="scene-rename" data-rename-scene="${scene.id}" aria-label="Rename ${escapeHtml(scene.name)}" title="Rename">
-          ${icons.pencil}
-        </button>
-        <button class="scene-delete" data-delete-scene="${scene.id}" aria-label="Delete ${escapeHtml(scene.name)}" title="Delete">
-          ${icons.trash}
-        </button>
+        <span class="scene-actions">
+          <button class="scene-menu-toggle" data-menu-scene="${scene.id}" aria-pressed="${!scene.hideFromMenu}" aria-label="${scene.hideFromMenu ? 'Show' : 'Hide'} ${escapeHtml(scene.name)} in the scene menu" title="${scene.hideFromMenu ? 'Show in the scene menu' : 'Hide from the scene menu'}">
+            ${scene.hideFromMenu ? icons.eyeOff : icons.eye}
+          </button>
+          <button class="scene-rename" data-rename-scene="${scene.id}" aria-label="Rename ${escapeHtml(scene.name)}" title="Rename">
+            ${icons.pencil}
+          </button>
+          <button class="scene-delete" data-delete-scene="${scene.id}" aria-label="Delete ${escapeHtml(scene.name)}" title="Delete">
+            ${icons.trash}
+          </button>
+        </span>
       </div>`
   }).join('')
 
@@ -752,6 +760,27 @@ function fileNameFor(name, previousFileName) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
   return `${stem || 'scene'}${extension}`
+}
+
+// Whether a scene is listed in the published tour's scene menu. A tour with
+// corridors and landings between its rooms reads better with only the rooms
+// on the menu. A hidden scene is still part of the tour and is reached the
+// way a visitor would walk there, through a hotspot.
+function toggleSceneInMenu(id) {
+  const scene = state.scenes.find((item) => item.id === id)
+  if (!scene || state.previewMode) return
+  scene.hideFromMenu = !scene.hideFromMenu
+  renderScenes()
+  if (!scene.hideFromMenu) {
+    notify(`${scene.name} is back on the scene menu`)
+    return
+  }
+  const reachable = id === entrySceneId() || state.scenes.some((item) => (
+    item.id !== id && item.hotspots.some((hotspot) => hotspot.targetSceneId === id)
+  ))
+  notify(reachable
+    ? `${scene.name} is hidden from the scene menu. Visitors reach it through hotspots.`
+    : `${scene.name} is hidden from the scene menu. No hotspot leads to it yet, so visitors cannot reach it.`)
 }
 
 function startRenameScene(id) {
@@ -1608,6 +1637,7 @@ async function readTourZip(file) {
     scenes.push({
       id: scene.id || uid(),
       ref: scene.ref,
+      hideFromMenu: scene.hideFromMenu,
       kind: scene.kind,
       name: scene.name,
       fileName: scene.fileName,
@@ -1694,7 +1724,7 @@ async function exportTour(size = null) {
     const usedNames = new Set()
     const exportedScenes = []
     let reduced = false
-    for (const { id, ref, kind, name, fileName, file, duration, hotspots } of state.scenes) {
+    for (const { id, ref, hideFromMenu, kind, name, fileName, file, duration, hotspots } of state.scenes) {
       const smaller = size && kind === 'photo' ? await compressPhoto(file, size) : null
       if (smaller) reduced = true
       const exportFileName = smaller ? jpegNameFor(fileName) : fileName
@@ -1708,7 +1738,7 @@ async function exportTour(size = null) {
       }
       usedNames.add(exportName.toLowerCase())
       zip.file(`media/${exportName}`, smaller || file)
-      exportedScenes.push({ id, ...(ref ? { ref } : {}), kind: kind || 'video', name, fileName: exportFileName, src: `./media/${exportName}`, duration, hotspots })
+      exportedScenes.push({ id, ...(ref ? { ref } : {}), ...(hideFromMenu ? { hideFromMenu: true } : {}), kind: kind || 'video', name, fileName: exportFileName, src: `./media/${exportName}`, duration, hotspots })
     }
 
     // A backup of a tour that was opened from a compressed export is still
@@ -1841,8 +1871,8 @@ function projectSnapshot() {
     plainBranding: state.plainBranding,
     retiredRefs: state.retiredRefs,
     activeSceneId: state.activeSceneId,
-    scenes: state.scenes.map(({ id, ref, kind, name, fileName, thumbnail, duration, hotspots }) => (
-      { id, ref, kind, name, fileName, thumbnail, duration, hotspots }
+    scenes: state.scenes.map(({ id, ref, hideFromMenu, kind, name, fileName, thumbnail, duration, hotspots }) => (
+      { id, ref, hideFromMenu: hideFromMenu === true, kind, name, fileName, thumbnail, duration, hotspots }
     )),
   })
 }
@@ -1940,6 +1970,8 @@ function bindEvents() {
   sceneList.addEventListener('click', (event) => {
     const rename = event.target.closest('[data-rename-scene]')
     if (rename) return startRenameScene(rename.dataset.renameScene)
+    const menu = event.target.closest('[data-menu-scene]')
+    if (menu) return toggleSceneInMenu(menu.dataset.menuScene)
     const remove = event.target.closest('[data-delete-scene]')
     if (remove) return requestDeleteScene(remove.dataset.deleteScene)
     const open = event.target.closest('[data-scene]')

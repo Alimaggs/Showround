@@ -86,6 +86,19 @@ in the scene menu. The references are written to the manifest either way, as
 `ref` on each scene, so a review copy and the finished copy agree. Only
 `showRefs` differs between them.
 
+## The scene menu
+
+A published tour has a menu of its scenes. The eye button on a scene's row
+takes that scene off the menu, for the corridors and landings that join the
+rooms a visitor actually wants to jump to. It is stored on the scene as
+`hideFromMenu`.
+
+A scene that is off the menu is still in the tour and is reached through
+hotspots. While a visitor is in one, the menu shows its name so they can see
+where they are, as an entry that is not offered in the opened list. Hiding a
+scene that no hotspot leads to, and that is not the one the tour opens on,
+leaves it unreachable, and the editor says so when it happens.
+
 ## Deleting scenes
 
 The bin on a scene's row deletes it, after a confirmation. Its interactions go
@@ -181,7 +194,7 @@ npm test
 ```
 
 runs `scripts/check-compat.mjs`, which builds a sample zip in each format
-that has shipped (Chaos360, 0.1 to 0.4, 0.5 with colours, 0.6 with views, 0.10 compressed, 0.11 references, 0.12 branding),
+that has shipped (Chaos360, 0.1 to 0.4, 0.5 with colours, 0.6 with views, 0.10 compressed, 0.11 references, 0.12 branding, 0.14 scenes off the menu),
 imports each one, and checks that zips which are not tours are refused with a
 readable message. Pass `--write <dir>` to keep the sample zips for importing
 by hand. When the format changes, add a fixture that mirrors the new export

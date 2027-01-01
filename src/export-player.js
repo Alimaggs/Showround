@@ -147,6 +147,8 @@ if(document.body.classList.contains('embed')){
   }
 }
 
+let sceneLabel=scene=>scene.name;
+
 async function loadTour(){
   try{
     tour=await fetch('./tour.json').then(response=>{if(!response.ok)throw new Error('Tour data could not be loaded');return response.json()});
@@ -156,7 +158,10 @@ async function loadTour(){
     // References are for a client reviewing the tour, so they only show when
     // the author exported with them switched on.
     const showRefs=tour.showRefs===true;
-    picker.innerHTML=tour.scenes.map(scene=>'<option value="'+scene.id+'">'+escapeHtml((showRefs&&scene.ref?scene.ref+' \u00b7 ':'')+scene.name)+'</option>').join('');
+    sceneLabel=scene=>(showRefs&&scene.ref?scene.ref+' \u00b7 ':'')+scene.name;
+    // Scenes the author left off the menu, corridors and the like, are not
+    // listed. loadScene adds the current one while the visitor is in it.
+    picker.innerHTML=tour.scenes.filter(scene=>scene.hideFromMenu!==true).map(scene=>'<option value="'+scene.id+'">'+escapeHtml(sceneLabel(scene))+'</option>').join('');
     if(showRefs){const badge=document.createElement('div');badge.id='scene-ref';badge.hidden=true;document.querySelector('#viewer').appendChild(badge)}
     picker.addEventListener('change',()=>{const id=picker.value;travel(null,()=>loadScene(id))});
     loadScene(tour.entrySceneId);
@@ -178,7 +183,14 @@ function loadScene(id,view){
   const source=currentScene.src||currentScene.video;
   const still=currentScene.kind==='photo';
   longitude=start?start.yaw:0;latitude=start?start.pitch:0;
-  document.querySelector('#scene-picker').value=id;
+  // In a scene that is off the menu the picker still has to say where the
+  // visitor is, so it gets an entry for as long as they are there. It is
+  // marked hidden, which keeps it out of the opened list in most browsers.
+  const picker=document.querySelector('#scene-picker');
+  const passing=picker.querySelector('option[data-passing]');
+  if(passing)passing.remove();
+  if(currentScene.hideFromMenu===true){const here=document.createElement('option');here.value=id;here.textContent=sceneLabel(currentScene);here.hidden=true;here.dataset.passing='';picker.prepend(here)}
+  picker.value=id;
   const refBadge=document.querySelector('#scene-ref');
   if(refBadge){refBadge.textContent=currentScene.ref||'';refBadge.hidden=!currentScene.ref}
   renderHotspots();
