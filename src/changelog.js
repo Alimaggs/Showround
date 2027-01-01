@@ -15,6 +15,7 @@ export const releases = [
       'Turn the scene to face the middle of what you want shown, then choose Half or Fixed. Visitors never see past the edge of that half, on any screen.',
       'While you edit you can still turn all the way round to place pins. The limit applies in Preview and in tours you export, and Showround tells you if a pin ends up where visitors cannot reach it.',
       'Scenes you have not changed still turn all the way round, and tours you have already made open exactly as before.',
+      'The switch that hides a scene from the scene menu is now in the same panel, as well as on the eye button in the Scenes list.',
       'Exported files are now named for what they are: a compressed export ends in -tour and a backup ends in -backup.',
     ],
   },

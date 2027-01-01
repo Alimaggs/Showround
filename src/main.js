@@ -188,6 +188,9 @@ document.querySelector('#app').innerHTML = `
           <small class="field-hint" id="look-hint"></small>
           <button class="text-button" id="look-recentre" type="button" hidden>Re-centre on this view</button>
           <p class="look-warning" id="look-warning" hidden></p>
+          <span class="pin-field-title scene-menu-title">Scene menu</span>
+          <label class="toggle-row"><input type="checkbox" id="scene-in-menu"> <span>Show in the scene menu</span></label>
+          <small class="field-hint">Turn off for corridors and landings. Visitors still reach them through hotspots.</small>
         </div>
       </div>
       <div class="inspector-content" id="inspector-content" hidden>
@@ -784,6 +787,7 @@ function toggleSceneInMenu(id) {
   if (!scene || state.previewMode) return
   scene.hideFromMenu = !scene.hideFromMenu
   renderScenes()
+  renderLookControl()
   if (!scene.hideFromMenu) {
     notify(`${scene.name} is back on the scene menu`)
     return
@@ -1155,6 +1159,7 @@ function renderLookControl() {
     button.setAttribute('aria-pressed', chosen)
   })
   $('#look-hint').textContent = lookHints[mode]
+  $('#scene-in-menu').checked = !scene.hideFromMenu
   $('#look-recentre').hidden = mode === 'full'
   const outside = pinsOutsideLimit(scene)
   $('#look-warning').hidden = !outside
@@ -2234,6 +2239,7 @@ function bindEvents() {
     if (choice) setLookMode(choice.dataset.look)
   })
   $('#look-recentre').addEventListener('click', recentreLook)
+  $('#scene-in-menu').addEventListener('change', () => toggleSceneInMenu(state.activeSceneId))
   document.querySelectorAll('[data-plain-branding]').forEach((input) => {
     input.addEventListener('change', () => {
       state.plainBranding = input.checked
