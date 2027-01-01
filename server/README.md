@@ -3,9 +3,10 @@
 Hosts tours so they do not have to be exported and uploaded by hand. The
 editor sends a tour here, and visitors open it at a link.
 
-This is stage one: it is for the owner's own tours. There are no accounts and
-no payments. One key allows publishing, and whoever holds it can publish,
-replace and delete every tour.
+Publishing needs an account. People sign in with a link sent to their email
+address, with no password, and each person can see, replace and delete only
+their own tours. There are no payments yet: the owner adds accounts and sets
+each one's plan by hand.
 
 ## What it does
 
@@ -32,16 +33,50 @@ replace and delete every tour.
 Photos only for now. A tour with a video scene is refused with a message that
 says so.
 
+## Accounts and plans
+
+- **Signing in** (`accounts.js`). A person enters their email address in the
+  editor's Publish dialog and is sent a link. Opening it signs that browser in
+  for 30 days. A link works once, and for 20 minutes.
+- **The owner** is the address in `OWNER_EMAIL`. That account has no limits
+  and sees an **Accounts** section in the Publish dialog, where it adds
+  people, changes their plan and switches accounts off. Switching an account
+  off signs it out everywhere; its published tours stay up until deleted.
+- **Sign-up is by invitation** unless `SIGNUP_OPEN=1`, which gives anyone who
+  asks for a link an account on the free trial.
+- **Plans** limit what an account can host:
+
+  | Plan | Tours | Scenes a tour | Can hide Showround branding |
+  |---|---|---|---|
+  | Free trial (14 days from first sign-in) | 1 | 5 | No |
+  | Starter | 3 | 150 | No |
+  | Studio | 15 | 150 | Yes |
+  | Agency | 50 | 150 | Yes |
+
+  Updating a tour you already have never counts against the limit. When a
+  trial ends, nothing more can be published with it; its tour is left alone
+  for now. Taking payment, and taking tours offline when a plan lapses, come
+  with the Stripe stage.
+- **Tours published before there were accounts** have no owner on record and
+  belong to the owner account.
+
+Accounts live in a Postgres database (`db.js`): who has an account, their
+plan, and which tour is whose. Photos and tours stay in the bucket.
+
 ## Running it on your own computer
 
 ```
 cd server
 npm install
-copy .env.example .env      (then put a long random PUBLISH_KEY in .env)
+copy .env.example .env      (then put your own address in OWNER_EMAIL)
 npm run dev
 ```
 
-It listens on port 8787 and keeps tours in `server/.data`. To make the editor
+It listens on port 8787 and keeps tours in `server/.data`. With no
+`DATABASE_URL` it starts a Postgres of its own for development, kept in
+`server/.data/postgres`. With no Mailgun settings, sign-in links are printed
+where the server was started instead of being emailed: ask for a link in the
+editor, then open the address that appears there. To make the editor
 show its Publish button, create `.env.development.local` in the repository root
 containing:
 
@@ -51,8 +86,9 @@ VITE_PUBLISH_API=http://localhost:8787
 
 and run `npm run dev` in the repository root as usual.
 
-`npm test` in `/server` publishes tours to a temporary copy of the server and
-checks what it accepts and what it refuses.
+`npm test` in `/server` starts a temporary copy of the server with a throwaway
+Postgres, signs in by link as a person would, and checks what is accepted and
+what is refused, including that one account cannot reach another's tours.
 
 ## Putting it on Sevalla
 
@@ -61,17 +97,25 @@ checks what it accepts and what it refuses.
    never reach it directly. Note the bucket name (the generated one, such as
    `tours-x7k2m`, not the display name), the endpoint and the two keys.
 
-2. **Create an application** from this repository.
+2. **Create a database.** PostgreSQL, the smallest size, in the same location
+   as the application. Connect it to the application with an internal
+   connection, and leave the external connection off.
+
+3. **Create an application** from this repository.
    - Build strategy: Dockerfile
    - Dockerfile path: `server/Dockerfile`
    - Docker context: `.`
 
-3. **Set its environment variables**, available at runtime:
+4. **Set its environment variables**, available at runtime:
 
    | Name | Value |
    |---|---|
    | `NODE_ENV` | `production` |
-   | `PUBLISH_KEY` | A long random key of your own, at least 32 characters |
+   | `OWNER_EMAIL` | The owner's email address |
+   | `DATABASE_URL` | The database's internal connection address, starting `postgres://` |
+   | `MAILGUN_API_KEY` | A Mailgun sending key for the domain below |
+   | `MAILGUN_DOMAIN` | The Mailgun sending domain, for example `mg.showround.app` |
+   | `MAILGUN_REGION` | `eu` if the domain is in Mailgun's EU region, otherwise leave out |
    | `ALLOWED_ORIGINS` | The editor's address, for example `https://showround.app` |
    | `TOURS_ORIGIN` | The address tour links should use, for example `https://tours.showround.app` |
    | `S3_BUCKET` | The bucket name |
@@ -79,21 +123,24 @@ checks what it accepts and what it refuses.
    | `S3_ACCESS_KEY_ID` | The bucket's access key |
    | `S3_SECRET_ACCESS_KEY` | The bucket's secret key |
 
-   To make a key: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
+   Mark `DATABASE_URL`, `MAILGUN_API_KEY` and the two bucket keys as secret.
+   `MAIL_FROM` changes who sign-in emails come from (by default
+   `Showround <signin@` the Mailgun domain `>`), and `EDITOR_URL` where their
+   link opens (by default `/app/` on the first of `ALLOWED_ORIGINS`).
 
-4. **Add the tours domain** to the application (for example
+5. **Add the tours domain** to the application (for example
    `tours.showround.app`) and point its DNS record where Sevalla says.
 
-5. **Tell the editor where the server is.** On the static site, add the build
+6. **Tell the editor where the server is.** On the static site, add the build
    environment variable `VITE_PUBLISH_API` with the application's address (the
    tours domain works), then redeploy the static site. The Publish button
    appears once that build is live.
 
-6. **Publish a tour.** The first time, the editor asks for the publishing key
-   and remembers it in that browser.
+7. **Publish a tour.** Open Publish in the editor, enter the owner's address
+   and open the link that is emailed.
 
-The server refuses to start in production if the key is short, or the editor
-address or bucket settings are missing, and says which.
+The server refuses to start in production if the owner, database, Mailgun,
+editor address or bucket settings are missing, and says which.
 
 Optional settings: `API_HOST` makes the API answer on one host only and tours
 on the `TOURS_ORIGIN` host only, for when the two are given separate domains.
@@ -101,18 +148,29 @@ on the `TOURS_ORIGIN` host only, for when the two are given separate domains.
 
 ## Security notes
 
-- **The key is the only lock in stage one.** Treat it like a password. To
-  change it, change `PUBLISH_KEY` on Sevalla and enter the new one in the
-  editor. Ten wrong keys from one address lock that address out for ten
-  minutes.
+- **There are no passwords to steal.** A sign-in link and a session are each
+  a long random value, and the database holds only its SHA-256, so a copy of
+  the database cannot be used to sign in as anyone.
+- **A sign-in link's secret is after the `#` in its address**, which browsers
+  do not send to the server that serves the editor. The editor removes it
+  from the address bar before doing anything else.
+- **Asking for a link gives the same answer** whether or not the address has
+  an account, so the form cannot be used to find out who is a customer. One
+  account is sent at most five links an hour, and one address may ask ten
+  times an hour.
+- **Every request about a tour checks whose it is.** Someone else's tour gets
+  the same answer as one that does not exist.
+- **Only `OWNER_EMAIL` is ever the owner.** No request can make an owner, and
+  an account that was the owner is moved off it when the setting changes.
 - **Nothing uploaded is served as a page or script.** The player's files come
   from this repository. The only uploaded files ever served are JPEGs, as
   `image/jpeg`, and a `tour.json` the server wrote itself.
 - **Tour pages can run scripts only from their own address**, set by a content
   security policy, so markup that reached a page could not run.
-- **The editor keeps the key in the browser's local storage.** Anyone with
-  access to that browser profile can publish. Stage two replaces the key with
-  accounts and sign-in.
+- **The editor keeps the session in the browser's local storage**, not a
+  cookie, so a published tour's page, which is served from this server's
+  address, can never use it. Anyone with access to that browser profile can
+  publish as that person until they sign out or 30 days pass.
 - **Tours are unlisted, not private.** Anyone with the link can open one.
 - **Deleting a tour removes its files** from the bucket straight away.
 

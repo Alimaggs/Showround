@@ -7,6 +7,17 @@
 
 export const releases = [
   {
+    version: '0.18.0',
+    date: '2027-01-01',
+    title: 'Sign in to publish',
+    notes: [
+      'Publishing a hosted tour now uses an account. Enter your email address in Publish and open the link you are sent. There is no password.',
+      'You see and manage only your own published tours.',
+      'Your plan sets how many tours you can host and how many scenes each can have. Publish shows where you stand.',
+      'Everything else, including exporting a tour to host yourself, works without an account as before.',
+    ],
+  },
+  {
     version: '0.17.0',
     date: '2027-01-01',
     title: '360° photos only for now',

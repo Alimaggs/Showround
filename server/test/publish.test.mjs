@@ -9,16 +9,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { createApp } from '../app.js'
 import { loadConfig } from '../config.js'
 import { cleanJpeg } from '../jpeg.js'
-import { openStorage } from '../storage.js'
+import { EDITOR, OWNER, startServer } from './helpers.mjs'
 
 const root = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const photo = fs.readFileSync(path.join(root, 'demo/media/bedroom.jpg'))
 const card = fs.readFileSync(path.join(root, 'server/test/card.jpg'))
-const KEY = 'test-key-that-is-long-enough-to-be-accepted'
-const EDITOR = 'http://localhost:5173'
+// The owner's session, which the tests below publish with.
+let KEY
 
 // The same photo with a block of Exif-style data and a comment added, the way
 // a camera would write them.
@@ -53,25 +52,16 @@ const tourOf = (overrides = {}) => ({
   ...overrides,
 })
 
-let server
+let site
 let base
-let directory
-let storage
 
 before(async () => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'showround-test-'))
-  const { config } = loadConfig({ PUBLISH_KEY: KEY, DATA_DIR: directory, ALLOWED_ORIGINS: EDITOR, MAX_SCENES: '5' })
-  storage = await openStorage(config.storage)
-  await storage.ready()
-  server = http.createServer(createApp({ config, storage, log: { error() {} } }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  base = `http://127.0.0.1:${server.address().port}`
+  site = await startServer({ MAX_SCENES: '5' })
+  base = site.base
+  KEY = await site.signIn(OWNER)
 })
 
-after(async () => {
-  await new Promise((resolve) => server.close(resolve))
-  fs.rmSync(directory, { recursive: true, force: true })
-})
+after(() => site.stop())
 
 const api = (pathname, { method = 'GET', body, key = KEY, headers = {} } = {}) => fetch(`${base}/api${pathname}`, {
   method,
@@ -137,7 +127,7 @@ test('publishing again keeps the address and replaces the tour', async () => {
   assert.equal((await (await fetch(`${second.url}tour.json`)).json()).name, 'Renamed')
 
   const third = await publish(tourOf({ name: 'Third' }), { tourId: first.id })
-  const versions = await storage.folders(`tours/${first.id}/`)
+  const versions = await site.storage.folders(`tours/${first.id}/`)
   assert.deepEqual(versions.sort(), [second.version, third.version].sort(), 'only the live version and the one before it are kept')
 
   const list = await (await api('/tours')).json()
@@ -148,29 +138,19 @@ test('publishing again keeps the address and replaces the tour', async () => {
   assert.equal((await fetch(`${first.url}tour.json`)).status, 404)
 })
 
-test('the key is required, and guessing is slowed down', async () => {
+test('nothing can be published without signing in', async () => {
   assert.equal((await api('/tours', { key: null })).status, 401)
   assert.equal((await api('/tours', { method: 'POST', key: 'wrong', body: JSON.stringify({ manifest: tourOf() }) })).status, 401)
-
-  // A server of its own, because the lock it ends in holds for ten minutes.
-  const { config } = loadConfig({ PUBLISH_KEY: KEY, DATA_DIR: directory })
-  const other = http.createServer(createApp({ config, storage, log: { error() {} } }))
-  await new Promise((resolve) => other.listen(0, '127.0.0.1', resolve))
-  const guess = (key) => fetch(`http://127.0.0.1:${other.address().port}/api/tours`, { headers: { Authorization: `Bearer ${key}` } })
-  try {
-    assert.equal((await guess(KEY)).status, 200)
-    for (let attempt = 0; attempt < 10; attempt += 1) assert.equal((await guess(`guess-${attempt}`)).status, 401)
-    assert.equal((await guess('one-more')).status, 429)
-    assert.equal((await guess(KEY)).status, 429, 'the lock holds even for the right key, so it cannot be used to test guesses')
-  } finally {
-    await new Promise((resolve) => other.close(resolve))
-  }
+  assert.equal((await api('/account', { key: null })).status, 401)
 })
 
-test('a server will not start with a weak key', () => {
-  assert.ok(loadConfig({ PUBLISH_KEY: 'short' }).problems.length)
-  assert.ok(loadConfig({ PUBLISH_KEY: KEY, NODE_ENV: 'production' }).problems.length, 'production needs the editor address and a bucket')
-  assert.equal(loadConfig({ PUBLISH_KEY: KEY }).problems.length, 0)
+test('a server will not start without knowing its owner, or in production without its services', () => {
+  assert.ok(loadConfig({ ALLOWED_ORIGINS: EDITOR }).problems.length, 'the owner must be named')
+  assert.equal(loadConfig({ OWNER_EMAIL: OWNER }).problems.length, 0)
+  const production = loadConfig({ OWNER_EMAIL: OWNER, NODE_ENV: 'production', ALLOWED_ORIGINS: 'https://showround.app' }).problems.join(' ')
+  assert.match(production, /DATABASE_URL/)
+  assert.match(production, /MAILGUN/)
+  assert.match(production, /S3_BUCKET/)
 })
 
 test('what is published is rebuilt, not passed through', async () => {

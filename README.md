@@ -138,7 +138,9 @@ to put it on Sevalla.
 
 The editor shows a **Publish** button only when it is built with
 `VITE_PUBLISH_API` set to the server's address (`src/publish.js`). Without it
-nothing about the editor changes. Publishing saves every photo again through a
+nothing about the editor changes. Publishing needs an account: people sign in
+from the Publish dialog with a link sent to their email address, and each
+account's plan limits how many tours and scenes it can host. Publishing saves every photo again through a
 canvas, at the size chosen under Compress and export, so what is uploaded is
 always a JPEG with no camera or location details, and the server removes them
 again in case.

@@ -8,7 +8,7 @@ import { defaultTheme, inkFor, normalizeHex, pinStyle, presetColors, themeFrom }
 import { compressedFrom, parseTourZip, refFrom, refsFrom, viewFrom, viewLimitFrom } from './tour-format.js'
 import { deleteMedia, loadProject, putMedia, saveProject } from './project-store.js'
 import { compressPhoto, exportSizes, formatBytes, jpegNameFor, republishedPhoto } from './compress-photo.js'
-import { deleteTour, listTours, publishEnabled, publishTour, rememberKey, storedKey } from './publish.js'
+import { addAccount, changeAccount, deleteTour, fetchAccount, listAccounts, listTours, publishEnabled, publishTour, requestSignInLink, signInWithLink, signOut, storedSession } from './publish.js'
 import { buttonCode, buttonStyles, cardCode, defaultShare, shareOptions, teaserAddress, teaserCode } from './share-code.js'
 import { cardShapes, renderTourCards, renderTourStrip } from './tour-card.js'
 import { currentRelease, releases } from './changelog.js'
@@ -375,17 +375,26 @@ document.querySelector('#app').innerHTML = `
       <div class="dialog-icon">${icons.publish}</div>
       <h2>Publish this tour</h2>
       <p>Hosts the tour and gives you a link to share. Photos are saved again for the web, with camera and location details removed.</p>
-      <div id="publish-key-field" hidden>
-        <label>Publishing key<input id="publish-key" type="password" autocomplete="off" spellcheck="false"></label>
+      <div class="signin" id="publish-signin" hidden>
+        <label>Your email address<input id="signin-email" type="email" autocomplete="email" spellcheck="false"></label>
+        <button class="button primary" type="button" id="send-signin-link">Email me a sign-in link</button>
+        <small class="field-hint">There is no password. You are emailed a link, and opening it on this device signs you in.</small>
       </div>
+      <div class="account-line" id="publish-account" hidden>
+        <span id="account-summary"></span>
+        <button class="text-button" type="button" id="sign-out">Sign out</button>
+      </div>
+      <div id="publish-fields">
       <label>Publish as<select id="publish-target"><option value="">A new tour</option></select></label>
       <small class="field-hint publish-target-hint" id="publish-target-hint"></small>
       <div class="export-option">
         <label class="toggle-row"><input type="checkbox" id="publish-plain-branding" data-plain-branding> <span>Hide Showround branding</span></label>
+        <small class="field-hint" id="publish-branding-hint" hidden>Hiding Showround branding comes with the Studio and Agency plans.</small>
       </div>
       <label>Photo for links and previews<select id="card-source"></select></label>
       <small class="field-hint publish-target-hint">A picture of the tour, used on the photo card for your website and when the link is shared. To choose it, turn a scene to face what you want before you open Publish.</small>
       <p class="dialog-note" id="publish-size-note"></p>
+      </div>
       <p class="publish-status" id="publish-status" role="status" hidden></p>
       <div class="publish-result" id="publish-result" hidden>
         <label>Link to share<input id="publish-link" readonly spellcheck="false"></label>
@@ -417,7 +426,16 @@ document.querySelector('#app').innerHTML = `
       <details class="published-tours" id="published-tours">
         <summary>Published tours <span id="published-count"></span></summary>
         <div id="published-list"></div>
-        <button class="text-button" type="button" id="change-publish-key">Use a different publishing key</button>
+      </details>
+      <details class="published-tours" id="accounts-panel" hidden>
+        <summary>Accounts <span id="accounts-count"></span></summary>
+        <div id="accounts-list"></div>
+        <div class="account-add">
+          <input id="account-email" type="email" placeholder="Email address" aria-label="Email address of the new account" spellcheck="false">
+          <select id="account-plan" aria-label="Plan for the new account"></select>
+          <button class="text-button" type="button" id="add-account">Add</button>
+        </div>
+        <small class="field-hint">Adding an account sends nothing. Tell the person to open Publish here and ask for a sign-in link with that address.</small>
       </details>
       <div class="dialog-actions">
         <button class="button secondary" value="cancel">Close</button>
@@ -2021,7 +2039,9 @@ async function exportTour(size = null) {
 let publishedTours = []
 let publishing = false
 
-const publishKey = () => $('#publish-key').value.trim() || storedKey()
+// The account signed in on this browser, or null.
+let account = null
+let accounts = { users: [], plans: [] }
 
 function setPublishStatus(message, problem = false) {
   const status = $('#publish-status')
@@ -2030,9 +2050,118 @@ function setPublishStatus(message, problem = false) {
   status.classList.toggle('problem', problem)
 }
 
-function showPublishKeyField(show) {
-  $('#publish-key-field').hidden = !show
-  if (show) $('#publish-key').focus()
+const shortDate = (value) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+
+// What the Publish dialog shows depends on who, if anyone, is signed in.
+function renderAccount() {
+  const signedIn = Boolean(account)
+  $('#publish-signin').hidden = signedIn
+  $('#publish-account').hidden = !signedIn
+  $('#publish-fields').hidden = !signedIn
+  $('#published-tours').hidden = !signedIn
+  $('#accounts-panel').hidden = !account?.owner
+  $('#confirm-publish').hidden = !signedIn
+  if (!signedIn) {
+    $('#publish-result').hidden = true
+    return
+  }
+
+  const trialOver = account.trialEndsAt && new Date(account.trialEndsAt) < new Date()
+  $('#account-summary').textContent = [
+    account.email,
+    account.planLabel,
+    account.maxTours ? `${account.tours} of ${plural(account.maxTours, 'tour')}` : '',
+    account.plan === 'trial' ? `up to ${account.maxScenes} scenes a tour` : '',
+    account.trialEndsAt ? (trialOver ? 'trial ended' : `ends ${shortDate(account.trialEndsAt)}`) : '',
+  ].filter(Boolean).join(' · ')
+
+  const plain = $('#publish-plain-branding')
+  plain.disabled = !account.plainBranding
+  $('#publish-branding-hint').hidden = account.plainBranding
+  updatePublishNote()
+}
+
+// Says why the tour cannot be published as it is, or what will be published.
+function updatePublishNote() {
+  const videos = state.scenes.filter((scene) => !isPhotoScene(scene))
+  const tooMany = account && state.scenes.length > account.maxScenes
+  const trialOver = account?.trialEndsAt && new Date(account.trialEndsAt) < new Date()
+  $('#publish-size-note').textContent = videos.length
+    ? `Hosted tours are photos only for now. Remove the ${videos.length === 1 ? 'video scene' : `${videos.length} video scenes`} to publish this tour, or export it and host it yourself.`
+    : trialOver ? 'Your free trial has ended, so nothing more can be published with it.'
+      : tooMany ? `${account.planLabel === 'Free trial' ? 'The free trial' : 'Your plan'} hosts tours of up to ${account.maxScenes} scenes. This tour has ${state.scenes.length}.`
+        : `Photos are published at the ${exportSizes[state.exportSize].label} size, ${exportSizes[state.exportSize].maxWidth} pixels wide. Choose the size under Compress and export.`
+  $('#confirm-publish').disabled = Boolean(videos.length) || Boolean(tooMany) || Boolean(trialOver) || publishing
+}
+
+async function sendSignInLink() {
+  const email = $('#signin-email').value.trim()
+  if (!email) {
+    setPublishStatus('Enter your email address.', true)
+    $('#signin-email').focus()
+    return
+  }
+  const button = $('#send-signin-link')
+  button.disabled = true
+  try {
+    await requestSignInLink(email)
+    setPublishStatus(`If ${email} has a Showround account, a sign-in link is on its way. Open it on this device. It works for 20 minutes.`)
+  } catch (error) {
+    setPublishStatus(error.message, true)
+  } finally {
+    button.disabled = false
+  }
+}
+
+// A sign-in link opens the editor with its token after the #. The token is
+// taken out of the address at once, so it is not left in the address bar or
+// the browser's history, and then exchanged for a session.
+async function signInFromLink() {
+  const match = /^#signin=([A-Za-z0-9_-]{20,100})$/.exec(location.hash)
+  if (!match || !publishEnabled) return
+  history.replaceState(null, '', location.pathname + location.search)
+  try {
+    account = await signInWithLink(match[1])
+    notify(`Signed in as ${account.email}`)
+  } catch (error) {
+    notify(error.message)
+  }
+}
+
+function renderAccounts() {
+  const planOptions = (chosen) => accounts.plans.map((plan) => `<option value="${escapeAttr(plan.key)}" ${plan.key === chosen ? 'selected' : ''}>${escapeHtml(plan.label)}</option>`).join('')
+  $('#accounts-count').textContent = accounts.users.length ? `(${accounts.users.length})` : ''
+  $('#account-plan').innerHTML = planOptions($('#account-plan').value || 'starter')
+  $('#accounts-list').innerHTML = accounts.users.map((user) => `
+    <div class="published-tour account-row ${user.disabled ? 'disabled' : ''}">
+      <div>
+        <strong>${escapeHtml(user.email)}</strong>
+        <small>${plural(user.tours, 'tour')}${user.lastSeenAt ? ` · last signed in ${escapeHtml(shortDate(user.lastSeenAt))}` : ' · has not signed in yet'}${user.disabled ? ' · switched off' : ''}</small>
+      </div>
+      ${user.plan === 'owner' ? '<small>Owner</small><span></span>' : `
+        <select data-account-plan="${escapeAttr(user.id)}" aria-label="Plan for ${escapeAttr(user.email)}">${planOptions(user.plan)}</select>
+        <button class="text-button" type="button" data-account-switch="${escapeAttr(user.id)}">${user.disabled ? 'Switch on' : 'Switch off'}</button>`}
+    </div>`).join('')
+}
+
+async function refreshAccounts() {
+  if (!account?.owner) return
+  try {
+    accounts = await listAccounts()
+  } catch (error) {
+    setPublishStatus(error.message, true)
+  }
+  renderAccounts()
+}
+
+async function changeAccounts(work, done) {
+  try {
+    await work()
+    notify(done)
+  } catch (error) {
+    setPublishStatus(error.message, true)
+  }
+  refreshAccounts()
 }
 
 function publishedDate(value) {
@@ -2075,33 +2204,39 @@ function renderPublishedTours() {
     </div>`).join('') : '<p class="published-empty">Nothing published yet.</p>'
 }
 
-// A key the server turned down is forgotten, so the field comes back.
+// When the server no longer accepts the session, the dialog goes back to
+// asking the person to sign in.
 function publishProblem(error) {
   if (error.status === 401) {
-    rememberKey('')
-    showPublishKeyField(true)
+    account = null
+    publishedTours = []
+    renderPublishedTours()
+    renderAccount()
+    setPublishStatus('Sign in to publish.', true)
+    return
   }
   setPublishStatus(error.message, true)
 }
 
 async function refreshPublishedTours() {
-  const key = publishKey()
-  if (!key) {
+  if (!storedSession()) {
+    account = null
     publishedTours = []
     renderPublishedTours()
+    renderAccount()
     return
   }
   try {
-    publishedTours = await listTours(key)
-    rememberKey(key)
-    $('#publish-key').value = ''
-    $('#publish-key-field').hidden = true
+    ;[account, publishedTours] = await Promise.all([fetchAccount(), listTours()])
     if ($('#publish-status').classList.contains('problem')) setPublishStatus('')
   } catch (error) {
     publishedTours = []
-    publishProblem(error)
+    if (error.status === 401) account = null
+    if (error.status !== 401 || $('#publish-dialog').open) publishProblem(error)
   }
   renderPublishedTours()
+  renderAccount()
+  refreshAccounts()
 }
 
 function openPublishDialog() {
@@ -2110,27 +2245,17 @@ function openPublishDialog() {
     return
   }
   syncBrandingToggles()
-  const videos = state.scenes.filter((scene) => !isPhotoScene(scene))
-  $('#publish-size-note').textContent = videos.length
-    ? `Hosted tours are photos only for now. Remove the ${videos.length === 1 ? 'video scene' : `${videos.length} video scenes`} to publish this tour, or export it and host it yourself.`
-    : `Photos are published at the ${exportSizes[state.exportSize].label} size, ${exportSizes[state.exportSize].maxWidth} pixels wide. Choose the size under Compress and export.`
-  $('#confirm-publish').disabled = Boolean(videos.length) || publishing
+  updatePublishNote()
   $('#publish-result').hidden = true
   renderCardSources()
   if (!publishing) setPublishStatus('')
+  renderAccount()
   $('#publish-dialog').showModal()
-  showPublishKeyField(!storedKey())
   refreshPublishedTours()
 }
 
 async function runPublish() {
-  if (publishing) return
-  const key = publishKey()
-  if (!key) {
-    showPublishKeyField(true)
-    setPublishStatus('Enter your publishing key.', true)
-    return
-  }
+  if (publishing || !account) return
 
   publishing = true
   const button = $('#confirm-publish')
@@ -2149,7 +2274,6 @@ async function runPublish() {
     const strip = from.scene ? await renderTourStrip(from.scene.file, from.view, from.scene.viewLimit) : null
     if (strip) cards.strip = strip.blob
     const tour = await publishTour({
-      key,
       manifest,
       cards,
       teaser: strip?.mode,
@@ -2164,7 +2288,6 @@ async function runPublish() {
         setPublishStatus(sent < total ? `Uploading photo ${sent + 1} of ${total}…` : 'Finishing…')
       },
     })
-    rememberKey(key)
     state.publishedId = tour.id
     showShare(tour)
     setPublishStatus(`Published. ${plural(tour.scenes, 'scene')}, ${formatBytes(tour.bytes)}.`)
@@ -2174,7 +2297,7 @@ async function runPublish() {
     publishProblem(error)
   } finally {
     publishing = false
-    button.disabled = false
+    updatePublishNote()
   }
 }
 
@@ -2288,7 +2411,7 @@ function requestDeletePublished(id) {
     action: 'Delete published tour',
     async onConfirm() {
       try {
-        await deleteTour(publishKey(), id)
+        await deleteTour(id)
         if (state.publishedId === id) state.publishedId = null
         notify('Published tour deleted')
       } catch (error) {
@@ -2543,8 +2666,45 @@ function bindEvents() {
   $('#publish-tour').addEventListener('click', openPublishDialog)
   $('#confirm-publish').addEventListener('click', runPublish)
   $('#publish-target').addEventListener('change', updatePublishTarget)
-  $('#publish-key').addEventListener('change', refreshPublishedTours)
-  $('#change-publish-key').addEventListener('click', () => showPublishKeyField(true))
+  $('#send-signin-link').addEventListener('click', sendSignInLink)
+  // Enter in these fields would otherwise close the dialog.
+  for (const [field, button] of [['#signin-email', '#send-signin-link'], ['#account-email', '#add-account']]) {
+    $(field).addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return
+      event.preventDefault()
+      $(button).click()
+    })
+  }
+  $('#sign-out').addEventListener('click', async () => {
+    await signOut()
+    setPublishStatus('')
+    notify('Signed out')
+    refreshPublishedTours()
+  })
+  $('#add-account').addEventListener('click', () => {
+    const email = $('#account-email').value.trim()
+    if (!email) return
+    changeAccounts(async () => {
+      await addAccount(email, $('#account-plan').value)
+      $('#account-email').value = ''
+    }, 'Account added')
+  })
+  $('#accounts-list').addEventListener('change', (event) => {
+    const id = event.target.dataset.accountPlan
+    if (id) changeAccounts(() => changeAccount(id, { plan: event.target.value }), 'Plan changed')
+  })
+  $('#accounts-list').addEventListener('click', (event) => {
+    const id = event.target.closest('[data-account-switch]')?.dataset.accountSwitch
+    const user = accounts.users.find((item) => item.id === id)
+    if (!user) return
+    if (user.disabled) return changeAccounts(() => changeAccount(id, { disabled: false }), 'Account switched on')
+    askConfirm({
+      title: `Switch off ${user.email}?`,
+      copy: 'They are signed out at once and cannot sign in or publish. Their published tours stay online until you delete them.',
+      action: 'Switch off account',
+      onConfirm: () => changeAccounts(() => changeAccount(id, { disabled: true }), 'Account switched off'),
+    })
+  })
   $('#copy-publish-link').addEventListener('click', () => copyText($('#publish-link').value, 'Link copied'))
   $('#copy-share-code').addEventListener('click', () => copyText($('#share-code').value, 'Code copied'))
   $('#share-kinds').addEventListener('click', (event) => {
@@ -2721,3 +2881,4 @@ refreshWhatsNewBadge()
 renderScenes()
 renderInspectorOverview()
 restoreProject()
+signInFromLink()

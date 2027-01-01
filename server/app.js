@@ -1,8 +1,9 @@
 // The publishing server: takes a tour from the editor and serves it to
-// visitors. Stage one has no accounts. One key, held by the owner, allows
-// publishing; everything under /t/ is public to anyone with the link.
+// visitors. Publishing needs an account (see accounts.js), and a person can
+// see, replace and delete only their own tours. Everything under /t/ is
+// public to anyone with the link.
 //
-//   /api/...   for the editor, with the key     (see the routes in handleApi)
+//   /api/...   for the editor, signed in        (see the routes in handleApi)
 //   /t/<id>/   a published tour, for visitors
 //
 // A tour is stored as
@@ -29,6 +30,7 @@ import { createRequire } from 'node:module'
 import { pipeline } from 'node:stream/promises'
 import { embedHtml, playerHtml, playerScript, playerStyles, withPlainBranding } from '../src/export-player.js'
 import { pinIcons } from '../src/pin-icons.js'
+import { createAccounts, GIVEN_PLANS, planOf, PLANS } from './accounts.js'
 import { cleanJpeg } from './jpeg.js'
 import { publishedManifest, Refused } from './manifest.js'
 import { TEASER_MODES, TEASER_POLICY, teaserHtml, teaserOptions } from './teaser.js'
@@ -83,10 +85,9 @@ const TOUR_POLICY = [
   "form-action 'none'",
 ].join('; ')
 
-export function createApp({ config, storage, log = console }) {
+export function createApp({ config, storage, db, mail, log = console }) {
   const files = playerFiles()
-  const keyDigest = crypto.createHash('sha256').update(config.publishKey).digest()
-  const failures = new Map()
+  const accounts = createAccounts({ db, mail, config, log })
   const liveCache = new Map()
   const toursHost = config.toursOrigin ? new URL(config.toursOrigin).host.toLowerCase() : ''
 
@@ -166,24 +167,42 @@ export function createApp({ config, storage, log = console }) {
 
   // ---- the editor's side ---------------------------------------------------
 
-  function authorised(request) {
-    const address = addressOf(request)
-    const record = failures.get(address)
-    if (record && record.until > Date.now() && record.count >= 10) throw new Refused('Too many wrong keys. Wait a few minutes and try again.', 429)
-
-    const header = String(request.headers.authorization || '')
-    const given = header.startsWith('Bearer ') ? header.slice(7) : ''
-    const digest = crypto.createHash('sha256').update(given).digest()
-    if (given && crypto.timingSafeEqual(digest, keyDigest)) return
-
-    const next = record && record.until > Date.now() ? record : { count: 0, until: Date.now() + 10 * 60 * 1000 }
-    next.count += 1
-    failures.set(address, next)
-    if (failures.size > 10000) failures.delete(failures.keys().next().value)
-    throw new Refused('That publishing key was not accepted.', 401)
+  // What the editor is told about the person signed in.
+  async function accountOf(user) {
+    const plan = planOf(user)
+    return {
+      email: user.email,
+      plan: user.plan,
+      planLabel: plan.label,
+      owner: user.plan === 'owner',
+      tours: await db.countTours(user.id),
+      maxTours: Number.isFinite(plan.tours) ? plan.tours : null,
+      maxScenes: Math.min(plan.scenes ?? Infinity, config.limits.scenes),
+      plainBranding: plan.plainBranding,
+      trialEndsAt: user.plan === 'trial' ? user.trialEndsAt : null,
+    }
   }
 
-  async function startUpload(request, response) {
+  // Tours published before there were accounts have no owner on record. They
+  // are the owner's.
+  async function owns(user, id) {
+    const ownerId = await db.tourOwner(id)
+    return ownerId ? ownerId === user.id : user.plan === 'owner'
+  }
+
+  async function jsonOf(request, limit = 4096) {
+    try { return JSON.parse((await bodyOf(request, limit)).toString('utf8')) } catch (error) {
+      if (error.refused) throw error
+      throw new Refused('That request could not be read.')
+    }
+  }
+
+  async function startUpload(request, response, user) {
+    const plan = planOf(user)
+    if (user.plan === 'trial' && user.trialEndsAt && new Date(user.trialEndsAt) < new Date()) {
+      throw new Refused('Your free trial has ended, so this tour was not published.', 402)
+    }
+
     let input
     try { input = JSON.parse((await bodyOf(request, config.limits.manifestBytes)).toString('utf8')) } catch (error) {
       if (error.refused) throw error
@@ -193,17 +212,23 @@ export function createApp({ config, storage, log = console }) {
     // Publishing over a tour that is already live keeps its address.
     let id = input?.tourId
     if (id != null) {
-      if (typeof id !== 'string' || !TOUR_ID.test(id) || !(await readJson(metaKey(id)))) throw new Refused('The tour to replace could not be found. It may have been deleted.', 404)
+      // The same answer for a tour that is someone else's as for one that
+      // does not exist.
+      if (typeof id !== 'string' || !TOUR_ID.test(id) || !(await readJson(metaKey(id))) || !(await owns(user, id))) throw new Refused('The tour to replace could not be found. It may have been deleted.', 404)
     } else {
+      if (await db.countTours(user.id) >= plan.tours) throw new Refused(tourLimitMessage(plan), 403)
       id = newTourId()
     }
 
     const version = newVersion()
-    const { manifest, files: expected } = publishedManifest(input?.manifest, config.limits, `./media/${version}/`)
+    const limits = { ...config.limits, scenes: Math.min(plan.scenes ?? Infinity, config.limits.scenes) }
+    const { manifest, files: expected } = publishedManifest(input?.manifest, limits, `./media/${version}/`)
+    // The plain credit line in place of the logo comes with some plans only.
+    if (!plan.plainBranding) delete manifest.branding
     // Cards are optional: a tour is published whether or not they arrive.
     const cards = Array.isArray(input?.cards) ? CARD_SHAPES.filter((shape) => input.cards.includes(shape)) : []
     const teaser = TEASER_MODES.includes(input?.teaser) ? input.teaser : null
-    await writeJson(`tours/${id}/${version}/pending.json`, { manifest, files: expected, cards, teaser, createdAt: Date.now() })
+    await writeJson(`tours/${id}/${version}/pending.json`, { manifest, files: expected, cards, teaser, userId: user.id, createdAt: Date.now() })
     sendJson(response, 201, {
       tourId: id,
       version,
@@ -214,15 +239,18 @@ export function createApp({ config, storage, log = console }) {
     })
   }
 
-  async function pendingUpload(id, version) {
+  const tourLimitMessage = (plan) => `Your plan hosts ${plan.tours === 1 ? 'one tour' : `${plan.tours} tours`}. Publish an update to one you have, or delete one first.`
+
+  // Only the person who started an upload can add to it or finish it.
+  async function pendingUpload(id, version, user) {
     const pending = TOUR_ID.test(id) && VERSION.test(version) ? await readJson(`tours/${id}/${version}/pending.json`) : null
     const live = pending ? await readJson(metaKey(id)) : null
-    if (!pending || live?.version === version) throw new Refused('That upload is not open. Start publishing again.', 404)
+    if (!pending || pending.userId !== user.id || live?.version === version) throw new Refused('That upload is not open. Start publishing again.', 404)
     return pending
   }
 
-  async function receivePhoto(request, response, id, version, name) {
-    const pending = await pendingUpload(id, version)
+  async function receivePhoto(request, response, id, version, name, user) {
+    const pending = await pendingUpload(id, version, user)
     const card = CARD.exec(name)
     if (card) {
       if (!pending.cards?.includes(card[1])) throw new Refused('That picture is not part of this tour.', 404)
@@ -236,8 +264,8 @@ export function createApp({ config, storage, log = console }) {
     sendJson(response, 200, { name, bytes: photo.bytes.length })
   }
 
-  async function finishUpload(request, response, id, version) {
-    const pending = await pendingUpload(id, version)
+  async function finishUpload(request, response, id, version, user) {
+    const pending = await pendingUpload(id, version, user)
     let bytes = 0
     for (const file of pending.files) {
       const size = await storage.size(`tours/${id}/${version}/media/${file.name}`)
@@ -252,6 +280,8 @@ export function createApp({ config, storage, log = console }) {
     }
 
     const previous = await readJson(metaKey(id))
+    // Checked again here, since two new tours could have been started together.
+    if (!previous && await db.countTours(user.id) >= planOf(user).tours) throw new Refused(tourLimitMessage(planOf(user)), 403)
     const now = new Date().toISOString()
     const meta = {
       id,
@@ -267,6 +297,7 @@ export function createApp({ config, storage, log = console }) {
     }
     await writeJson(`tours/${id}/${version}/tour.json`, pending.manifest)
     await writeJson(metaKey(id), meta)
+    if (!previous) await db.addTour(id, user.id)
     liveCache.delete(id)
 
     // The version that was live stays for now: a visitor part way round the
@@ -277,15 +308,20 @@ export function createApp({ config, storage, log = console }) {
     sendJson(response, 200, { ...meta, ...tourUrls(request, id, meta) })
   }
 
-  async function listTours(request, response) {
+  async function listTours(request, response, user) {
     const tours = []
-    for (const id of await storage.folders('tours/')) {
+    // The owner's list is read from the bucket, which also finds tours from
+    // before there were accounts and clears up abandoned uploads. Everyone
+    // else's comes from the record of what is theirs.
+    const ids = user.plan === 'owner' ? await storage.folders('tours/') : await db.toursOf(user.id)
+    for (const id of ids) {
       if (!TOUR_ID.test(id)) continue
       const meta = await readJson(metaKey(id))
       if (meta) {
-        tours.push({ ...meta, ...tourUrls(request, id, meta) })
+        if (await owns(user, id)) tours.push({ ...meta, ...tourUrls(request, id, meta) })
         continue
       }
+      if (user.plan !== 'owner') continue
       // Never published: an upload that was started and abandoned. Cleared
       // once it is a day old, so that one still in progress is left alone.
       const versions = await storage.folders(`tours/${id}/`)
@@ -296,9 +332,10 @@ export function createApp({ config, storage, log = console }) {
     sendJson(response, 200, { tours })
   }
 
-  async function deleteTour(response, id) {
-    if (!TOUR_ID.test(id) || !(await readJson(metaKey(id)))) throw new Refused('That tour could not be found.', 404)
+  async function deleteTour(response, id, user) {
+    if (!TOUR_ID.test(id) || !(await readJson(metaKey(id))) || !(await owns(user, id))) throw new Refused('That tour could not be found.', 404)
     await storage.removeAll(`tours/${id}/`)
+    await db.removeTour(id)
     liveCache.delete(id)
     sendJson(response, 200, { deleted: id })
   }
@@ -311,7 +348,7 @@ export function createApp({ config, storage, log = console }) {
       if (!config.allowedOrigins.includes(origin.replace(/\/+$/, ''))) throw new Refused('This address is not allowed to publish here.', 403)
       Object.assign(cors, {
         'Access-Control-Allow-Origin': origin,
-        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE',
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE',
         'Access-Control-Allow-Headers': 'authorization, content-type',
         'Access-Control-Max-Age': '600',
         Vary: 'Origin',
@@ -320,15 +357,49 @@ export function createApp({ config, storage, log = console }) {
     for (const [name, value] of Object.entries(cors)) response.setHeader(name, value)
     if (request.method === 'OPTIONS') return send(response, 204, '')
 
-    authorised(request)
     const [resource, id, uploads, version, last] = parts
     const method = request.method
-    if (resource === 'tours' && parts.length === 1 && method === 'GET') return listTours(request, response)
-    if (resource === 'tours' && parts.length === 1 && method === 'POST') return startUpload(request, response)
-    if (resource === 'tours' && parts.length === 2 && method === 'DELETE') return deleteTour(response, id)
+
+    // Signing in, which is all that can be done without an account.
+    if (resource === 'auth' && parts.length === 2 && method === 'POST') {
+      if (id === 'request') {
+        await accounts.requestLink((await jsonOf(request))?.email, addressOf(request))
+        // The same words whether or not that address has an account.
+        return sendJson(response, 200, { sent: true })
+      }
+      if (id === 'signin') {
+        const { session, user } = await accounts.signIn((await jsonOf(request))?.token, addressOf(request))
+        return sendJson(response, 200, { session, account: await accountOf(user) })
+      }
+      if (id === 'signout') {
+        await accounts.signOut(request)
+        return sendJson(response, 200, { signedOut: true })
+      }
+    }
+
+    const user = await accounts.userFor(request)
+    if (resource === 'account' && parts.length === 1 && method === 'GET') return sendJson(response, 200, { account: await accountOf(user) })
+    if (resource === 'tours' && parts.length === 1 && method === 'GET') return listTours(request, response, user)
+    if (resource === 'tours' && parts.length === 1 && method === 'POST') return startUpload(request, response, user)
+    if (resource === 'tours' && parts.length === 2 && method === 'DELETE') return deleteTour(response, id, user)
     if (resource === 'tours' && uploads === 'uploads' && parts.length === 5) {
-      if (last === 'complete' && method === 'POST') return finishUpload(request, response, id, version)
-      if (method === 'PUT') return receivePhoto(request, response, id, version, last)
+      if (last === 'complete' && method === 'POST') return finishUpload(request, response, id, version, user)
+      if (method === 'PUT') return receivePhoto(request, response, id, version, last, user)
+    }
+
+    // Other people's accounts, for the owner alone. Anyone else is told the
+    // same as for an address that does not exist.
+    if (resource === 'admin' && user.plan === 'owner' && id === 'users') {
+      const plans = GIVEN_PLANS.map((key) => ({ key, label: PLANS[key].label }))
+      if (parts.length === 2 && method === 'GET') return sendJson(response, 200, { users: await db.listUsers(), plans })
+      if (parts.length === 2 && method === 'POST') {
+        const input = await jsonOf(request)
+        return sendJson(response, 201, { user: await accounts.invite(input?.email, input?.plan) })
+      }
+      if (parts.length === 3 && method === 'PATCH') {
+        const input = await jsonOf(request)
+        return sendJson(response, 200, { user: await accounts.change(uploads, { plan: input?.plan, disabled: input?.disabled }) })
+      }
     }
     throw new Refused('Not found.', 404)
   }
@@ -435,7 +506,7 @@ export function createApp({ config, storage, log = console }) {
 
   // ---- routing -------------------------------------------------------------
 
-  return async function handle(request, response) {
+  const handle = async function handle(request, response) {
     try {
       const url = new URL(request.url, 'http://local')
       // Decoded once, and refused if that reveals anything but plain names.
@@ -461,4 +532,7 @@ export function createApp({ config, storage, log = console }) {
       return sendJson(response, 500, { error: 'Something went wrong on the server.' })
     }
   }
+  // Sets up the owner's account. Called once before the server listens.
+  handle.ready = () => accounts.ready()
+  return handle
 }

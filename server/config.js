@@ -16,9 +16,26 @@ export function loadConfig(env = process.env) {
     production,
     port: Number(env.PORT) || 8787,
 
-    // The one secret that allows publishing. Stage one has no accounts: whoever
-    // holds this key is the owner.
-    publishKey: env.PUBLISH_KEY || '',
+    // Where accounts are kept: a Postgres address. Outside production it may
+    // be left out, and a database for development is started alongside.
+    databaseUrl: env.DATABASE_URL || '',
+
+    // Whose account is the owner's: it has no limits and can add other
+    // people's accounts. Made when the server starts.
+    ownerEmail: String(env.OWNER_EMAIL || '').trim().toLowerCase(),
+
+    // Off: only people the owner has added can sign in. On: anyone who asks
+    // for a sign-in link gets an account on the free trial.
+    signupOpen: env.SIGNUP_OPEN === '1',
+
+    // Sign-in links are sent through Mailgun. Without a key, which only
+    // development allows, they are printed where the server was started.
+    mail: {
+      apiKey: env.MAILGUN_API_KEY || '',
+      domain: env.MAILGUN_DOMAIN || '',
+      region: env.MAILGUN_REGION === 'eu' ? 'eu' : 'us',
+      from: env.MAIL_FROM || (env.MAILGUN_DOMAIN ? `Showround <signin@${env.MAILGUN_DOMAIN}>` : ''),
+    },
 
     // Where the editor runs. Only these origins may call the API from a browser.
     allowedOrigins: list(env.ALLOWED_ORIGINS || (production ? '' : 'http://localhost:5173')),
@@ -46,16 +63,28 @@ export function loadConfig(env = process.env) {
         }
       : { kind: 'local', directory: env.DATA_DIR || path.join(here, '.data') },
 
+    // The editor's address, which a sign-in link opens. By default the app
+    // page of the first allowed origin.
+    editorUrl: '',
+
     limits: {
       manifestBytes: 512 * 1024,
       photoBytes: megabytes(env.MAX_PHOTO_MB, 40),
       scenes: Number(env.MAX_SCENES) || 150,
       photoPixels: 16384,
+      // Sign-in links one address may ask for in an hour.
+      linkRequests: 10,
     },
   }
 
+  config.editorUrl = String(env.EDITOR_URL || '').trim() || (config.allowedOrigins[0] ? `${config.allowedOrigins[0]}/app/` : '')
+
   const problems = []
-  if (config.publishKey.length < 32) problems.push('PUBLISH_KEY must be set to at least 32 characters')
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.ownerEmail)) problems.push('OWNER_EMAIL must be the email address of the owner')
+  if (!config.editorUrl) problems.push('ALLOWED_ORIGINS or EDITOR_URL must say where the editor is')
+  if (production && !config.databaseUrl) problems.push('DATABASE_URL must be set')
+  if (production && (!config.mail.apiKey || !config.mail.domain)) problems.push('MAILGUN_API_KEY and MAILGUN_DOMAIN must be set')
+  if (production && !config.editorUrl.startsWith('https://')) problems.push('The editor address must start with https://')
   if (production && !config.allowedOrigins.length) problems.push('ALLOWED_ORIGINS must list the address of the editor')
   if (production && config.storage.kind !== 's3') problems.push('S3_BUCKET and the other S3 settings must be set')
   if (config.storage.kind === 's3') {

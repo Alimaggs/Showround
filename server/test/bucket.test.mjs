@@ -9,13 +9,10 @@ import http from 'node:http'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { createApp } from '../app.js'
-import { loadConfig } from '../config.js'
-import { openStorage } from '../storage.js'
+import { OWNER, startServer } from './helpers.mjs'
 
 const root = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const photo = fs.readFileSync(path.join(root, 'demo/media/bedroom.jpg'))
-const KEY = 'test-key-that-is-long-enough-to-be-accepted'
 const objects = new Map()
 const xml = (body) => `<?xml version="1.0" encoding="UTF-8"?>${body}`
 
@@ -51,31 +48,27 @@ const bucket = http.createServer(async (request, response) => {
   return reply(200, stored, { 'Content-Length': stored.length })
 })
 
-let server
+let site
 let base
+let KEY
 
 before(async () => {
   await new Promise((resolve) => bucket.listen(0, '127.0.0.1', resolve))
-  const { config, problems } = loadConfig({
-    PUBLISH_KEY: KEY,
+  site = await startServer({
     S3_BUCKET: 'tours-bucket',
     S3_ENDPOINT: `http://127.0.0.1:${bucket.address().port}`,
     S3_ACCESS_KEY_ID: 'test',
     S3_SECRET_ACCESS_KEY: 'test',
     S3_FORCE_PATH_STYLE: '1',
   })
-  assert.deepEqual(problems, [])
-  const storage = await openStorage(config.storage)
-  await storage.ready()
-  server = http.createServer(createApp({ config, storage, log: { error() {} } }))
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  base = `http://127.0.0.1:${server.address().port}`
+  base = site.base
+  KEY = await site.signIn(OWNER)
 })
 
 after(async () => {
-  server.closeAllConnections()
+  await site.stop()
   bucket.closeAllConnections()
-  await Promise.all([new Promise((resolve) => server.close(resolve)), new Promise((resolve) => bucket.close(resolve))])
+  await new Promise((resolve) => bucket.close(resolve))
 })
 
 const api = (pathname, options = {}) => fetch(`${base}/api${pathname}`, { ...options, headers: { Authorization: `Bearer ${KEY}` } })
