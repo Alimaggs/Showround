@@ -23,6 +23,10 @@
 //                             given to another scene (0.11.0)
 //                hideFromMenu on a scene, true when it is left off the scene
 //                             menu and reached only through hotspots (0.14.0)
+//                viewLimit    on a scene, how far a visitor may turn: the
+//                             direction at the middle of the allowed area
+//                             and the width of that area in degrees, where
+//                             0 means the view does not move (0.15.0)
 //                branding     "minimal" when the Showround branding was
 //                             swapped for a small credit line (0.12.0)
 //                compressed   present when the photos are reduced copies made
@@ -87,6 +91,17 @@ export function refsFrom(list) {
   return Array.isArray(list) ? [...new Set(list.map(refFrom).filter(Boolean))] : []
 }
 
+// How far a visitor may turn in a scene. yaw and pitch are the direction at
+// the middle of the area they may see, and range is how many degrees of the
+// scene that area covers. A range of 0 holds the view still. Absent, or
+// anything that does not make sense, means a full circle.
+export function viewLimitFrom(value) {
+  const centre = viewFrom(value)
+  const range = Number(value?.range)
+  if (!centre || !Number.isFinite(range) || range >= 360) return null
+  return { ...centre, range: range <= 0 ? 0 : Math.round(Math.max(60, range)) }
+}
+
 function hotspotsFrom(list) {
   if (!Array.isArray(list)) return []
   return list.map((hotspot) => {
@@ -125,6 +140,7 @@ export async function parseTourZip(zip) {
       // Null for tours from before references. The editor issues one.
       ref: refFrom(scene.ref),
       hideFromMenu: scene.hideFromMenu === true,
+      viewLimit: viewLimitFrom(scene.viewLimit),
       // Version 1 had no kind, and every scene in it was video.
       kind: scene.kind === 'photo' ? 'photo' : 'video',
       name: scene.name || fileName.replace(/\.[^.]+$/, ''),

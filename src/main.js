@@ -5,7 +5,7 @@ import threeCoreSource from '../node_modules/three/build/three.core.min.js?raw'
 import { embedHtml, exportReadme, plainCredit, playerHtml, playerScript, playerStyles, withPlainBranding } from './export-player.js'
 import { defaultHotspotIcon, defaultInfoIcon, pinIcons, pinIconSvg } from './pin-icons.js'
 import { defaultTheme, inkFor, normalizeHex, pinStyle, presetColors, themeFrom } from './pin-colors.js'
-import { compressedFrom, parseTourZip, refFrom, refsFrom, viewFrom } from './tour-format.js'
+import { compressedFrom, parseTourZip, refFrom, refsFrom, viewFrom, viewLimitFrom } from './tour-format.js'
 import { deleteMedia, loadProject, putMedia, saveProject } from './project-store.js'
 import { compressPhoto, exportSizes, formatBytes, jpegNameFor } from './compress-photo.js'
 import { currentRelease, releases } from './changelog.js'
@@ -141,6 +141,7 @@ document.querySelector('#app').innerHTML = `
         </div>
         <div class="drop-overlay" id="drop-overlay">${icons.upload}<strong>Drop videos or photos to add scenes</strong></div>
         <div class="hotspot-layer" id="hotspot-layer"></div>
+        <div class="off-limits" id="off-limits" hidden>Visitors cannot turn this far</div>
         <div class="add-instruction" id="add-instruction">Click anywhere to place the hotspot <kbd>Esc</kbd> to cancel</div>
         <div class="view-picker" id="view-picker" hidden>
           <p id="view-picker-text">Turn the view, then choose Use this view.</p>
@@ -177,6 +178,17 @@ document.querySelector('#app').innerHTML = `
         <h3 id="inspector-overview-title">No scene selected</h3>
         <p id="inspector-overview-copy">Choose a scene to view and edit its interactions.</p>
         <div class="interaction-index" id="interaction-index"></div>
+        <div class="scene-look" id="scene-look" hidden>
+          <span class="pin-field-title">Look around</span>
+          <div class="segmented" id="look-choices">
+            <button type="button" data-look="full">Full circle</button>
+            <button type="button" data-look="half">Half</button>
+            <button type="button" data-look="fixed">Fixed</button>
+          </div>
+          <small class="field-hint" id="look-hint"></small>
+          <button class="text-button" id="look-recentre" type="button" hidden>Re-centre on this view</button>
+          <p class="look-warning" id="look-warning" hidden></p>
+        </div>
       </div>
       <div class="inspector-content" id="inspector-content" hidden>
         <div class="inspector-header">
@@ -695,6 +707,7 @@ function renderScenes() {
     const thumb = `
       <span class="scene-thumb" ${scene.thumbnail ? `style="background-image:url('${scene.thumbnail}')"` : ''}>
         <span>${isPhotoScene(scene) ? 'Photo' : '360°'}</span>
+        ${scene.viewLimit ? `<em class="scene-limit" title="Visitors cannot turn all the way round">${scene.viewLimit.range ? `${scene.viewLimit.range}°` : 'Fixed'}</em>` : ''}
         <b>${index + 1}</b>
         ${scene.hideFromMenu ? `<i class="scene-off-menu" title="Hidden from the scene menu">${icons.eyeOff}</i>` : ''}
       </span>`
@@ -970,7 +983,8 @@ function selectScene(id, view) {
   renderHotspots()
   updateTimeline()
   updateStartViewButton()
-  state.renderer?.resetView(view || defaultViewFor(id))
+  // A scene with a limit opens facing the middle of what visitors may see.
+  state.renderer?.resetView(view || defaultViewFor(id) || scene.viewLimit)
 }
 
 function renderHotspots() {
@@ -1075,6 +1089,7 @@ function renderInspectorOverview() {
   const scene = activeScene()
   const panel = $('#inspector-empty')
   panel.classList.toggle('has-scene', Boolean(scene))
+  renderLookControl()
   if (!scene) {
     $('#inspector-overview-title').textContent = 'No scene selected'
     $('#inspector-overview-copy').textContent = 'Choose a scene to view and edit its interactions.'
@@ -1104,6 +1119,73 @@ function renderInspectorOverview() {
   document.querySelectorAll('[data-delete-interaction]').forEach((button) => {
     button.addEventListener('click', () => deleteInteraction(button.dataset.deleteInteraction))
   })
+}
+
+// How far visitors may turn in the scene that is open. Shown in the panel
+// only while no interaction is selected, so it never competes with a pin's
+// own settings.
+const lookHints = {
+  full: 'Visitors can turn all the way round.',
+  half: 'Visitors see only the half of the scene that was in front of you when you chose this. Anything behind stays out of sight. Try it in Preview.',
+  fixed: 'The picture stays still, facing the way you were looking when you chose this. Visitors cannot turn or zoom.',
+}
+
+function lookModeOf(scene) {
+  if (!scene?.viewLimit) return 'full'
+  return scene.viewLimit.range ? 'half' : 'fixed'
+}
+
+// Pins a visitor could never bring into view. Only worked out for a limit
+// with a width, since what a fixed view shows depends on the visitor's screen.
+function pinsOutsideLimit(scene) {
+  const limit = scene.viewLimit
+  if (!limit?.range) return 0
+  return scene.hotspots.filter((pin) => Math.abs(((pin.yaw - limit.yaw) % 360 + 540) % 360 - 180) > limit.range / 2).length
+}
+
+function renderLookControl() {
+  const scene = activeScene()
+  const block = $('#scene-look')
+  block.hidden = !scene || state.previewMode || Boolean(state.activeHotspotId)
+  if (block.hidden) return
+  const mode = lookModeOf(scene)
+  document.querySelectorAll('[data-look]').forEach((button) => {
+    const chosen = button.dataset.look === mode
+    button.classList.toggle('selected', chosen)
+    button.setAttribute('aria-pressed', chosen)
+  })
+  $('#look-hint').textContent = lookHints[mode]
+  $('#look-recentre').hidden = mode === 'full'
+  const outside = pinsOutsideLimit(scene)
+  $('#look-warning').hidden = !outside
+  $('#look-warning').textContent = outside === 1
+    ? '1 interaction in this scene is outside that half, so visitors will not be able to reach it.'
+    : `${outside} interactions in this scene are outside that half, so visitors will not be able to reach them.`
+}
+
+function setLookMode(mode) {
+  const scene = activeScene()
+  if (!scene || state.previewMode) return
+  if (mode === 'full') {
+    delete scene.viewLimit
+    notify(`${scene.name} can be viewed all the way round`)
+  } else {
+    // Changing between half and fixed keeps the direction already chosen.
+    // Re-centre is there for choosing a new one.
+    const centre = scene.viewLimit || state.renderer.getView()
+    scene.viewLimit = { yaw: centre.yaw, pitch: centre.pitch, range: mode === 'half' ? 180 : 0 }
+    notify(mode === 'half' ? `${scene.name} is limited to the half you are facing` : `${scene.name} is fixed on this view`)
+  }
+  renderLookControl()
+  renderScenes()
+}
+
+function recentreLook() {
+  const scene = activeScene()
+  if (!scene?.viewLimit || state.previewMode) return
+  scene.viewLimit = { ...state.renderer.getView(), range: scene.viewLimit.range }
+  renderLookControl()
+  notify('Centred on where you are looking')
 }
 
 function deleteInteraction(id) {
@@ -1228,6 +1310,8 @@ function togglePreview() {
   updateStartViewButton()
 
   if (state.previewMode) {
+    // A fixed scene shows its chosen view at the normal zoom.
+    if (activeScene()?.viewLimit?.range === 0) state.renderer.resetView(activeScene().viewLimit)
     playVideo()
     notify('Preview mode — select a hotspot to move between scenes')
   } else {
@@ -1457,10 +1541,46 @@ function createViewer() {
     return wait(duration + 150)
   }
 
+  // Keeps the view inside a scene's limit. Only in Preview: while editing, the
+  // author has to be able to turn anywhere to place pins. The same sums are in
+  // the player script in export-player.js and the two must agree.
+  //
+  // The limit is on what can be seen, not on where the middle of the screen
+  // points, so the turn allowed either way is half the range less half the
+  // width of the picture. Looking up or down brings more of the scene into
+  // the top or bottom corners, which is what the pitch term accounts for.
+  function applyViewLimit() {
+    const limit = state.previewMode ? activeScene()?.viewLimit : null
+    if (!limit) return
+    if (!limit.range) {
+      longitude = limit.yaw
+      latitude = limit.pitch
+      return
+    }
+    const tanHalfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+    const pitch = THREE.MathUtils.degToRad(Math.max(-85, Math.min(85, latitude)))
+    const forward = Math.cos(pitch) - tanHalfHeight * Math.abs(Math.sin(pitch))
+    const halfWidth = forward > 0 ? THREE.MathUtils.radToDeg(Math.atan2(tanHalfHeight * camera.aspect, forward)) : 180
+    const room = Math.max(0, limit.range / 2 - halfWidth)
+    const offset = ((longitude - limit.yaw) % 360 + 540) % 360 - 180
+    longitude = limit.yaw + Math.max(-room, Math.min(room, offset))
+  }
+
+  // While editing, says when the author has turned to face the part of a
+  // limited scene that visitors will not be able to see.
+  const offLimits = $('#off-limits')
+  function flagOffLimits() {
+    const limit = !state.previewMode && !state.pickingView ? activeScene()?.viewLimit : null
+    const outside = Boolean(limit?.range) && Math.abs(((longitude - limit.yaw) % 360 + 540) % 360 - 180) > limit.range / 2
+    if (offLimits.hidden === outside) offLimits.hidden = !outside
+  }
+
   function animate() {
     requestAnimationFrame(animate)
     tween?.(performance.now())
     resize()
+    applyViewLimit()
+    flagOffLimits()
     updateCamera()
     renderer.render(scene, camera)
     positionHotspots()
@@ -1479,9 +1599,17 @@ function createViewer() {
     if (!dragging) return
     longitude = startLongitude + (startX - event.clientX) * 0.14
     latitude = startLatitude + (event.clientY - startY) * 0.14
+    // Each move starts from where the last one was allowed to reach, so a
+    // drag held against a limit turns back the moment it is reversed.
+    applyViewLimit()
+    startX = event.clientX
+    startY = event.clientY
+    startLongitude = longitude
+    startLatitude = Math.max(-85, Math.min(85, latitude))
   })
   renderer.domElement.addEventListener('pointerup', () => { dragging = false })
   renderer.domElement.addEventListener('wheel', (event) => {
+    if (state.previewMode && activeScene()?.viewLimit?.range === 0) return
     camera.fov = Math.max(35, Math.min(90, camera.fov + event.deltaY * 0.04))
     camera.updateProjectionMatrix()
   }, { passive: true })
@@ -1638,6 +1766,7 @@ async function readTourZip(file) {
       id: scene.id || uid(),
       ref: scene.ref,
       hideFromMenu: scene.hideFromMenu,
+      ...(scene.viewLimit ? { viewLimit: scene.viewLimit } : {}),
       kind: scene.kind,
       name: scene.name,
       fileName: scene.fileName,
@@ -1724,7 +1853,7 @@ async function exportTour(size = null) {
     const usedNames = new Set()
     const exportedScenes = []
     let reduced = false
-    for (const { id, ref, hideFromMenu, kind, name, fileName, file, duration, hotspots } of state.scenes) {
+    for (const { id, ref, hideFromMenu, viewLimit, kind, name, fileName, file, duration, hotspots } of state.scenes) {
       const smaller = size && kind === 'photo' ? await compressPhoto(file, size) : null
       if (smaller) reduced = true
       const exportFileName = smaller ? jpegNameFor(fileName) : fileName
@@ -1738,7 +1867,7 @@ async function exportTour(size = null) {
       }
       usedNames.add(exportName.toLowerCase())
       zip.file(`media/${exportName}`, smaller || file)
-      exportedScenes.push({ id, ...(ref ? { ref } : {}), ...(hideFromMenu ? { hideFromMenu: true } : {}), kind: kind || 'video', name, fileName: exportFileName, src: `./media/${exportName}`, duration, hotspots })
+      exportedScenes.push({ id, ...(ref ? { ref } : {}), ...(hideFromMenu ? { hideFromMenu: true } : {}), ...(viewLimit ? { viewLimit } : {}), kind: kind || 'video', name, fileName: exportFileName, src: `./media/${exportName}`, duration, hotspots })
     }
 
     // A backup of a tour that was opened from a compressed export is still
@@ -1778,7 +1907,10 @@ async function exportTour(size = null) {
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
     const slug = state.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'showround-tour'
-    link.download = size ? `${slug}.zip` : `${slug}-backup.zip`
+    // Named for what it is, so the two are not mixed up in a downloads folder.
+    // A tour whose own name already ends in "tour" is not given the word twice.
+    const tourName = /(^|-)tour$/.test(slug) ? slug : `${slug}-tour`
+    link.download = size ? `${tourName}.zip` : `${slug}-backup.zip`
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
     notify(`${size ? 'Compressed tour' : 'Backup'} exported, ${formatBytes(blob.size)}`)
@@ -1871,8 +2003,8 @@ function projectSnapshot() {
     plainBranding: state.plainBranding,
     retiredRefs: state.retiredRefs,
     activeSceneId: state.activeSceneId,
-    scenes: state.scenes.map(({ id, ref, hideFromMenu, kind, name, fileName, thumbnail, duration, hotspots }) => (
-      { id, ref, hideFromMenu: hideFromMenu === true, kind, name, fileName, thumbnail, duration, hotspots }
+    scenes: state.scenes.map(({ id, ref, hideFromMenu, viewLimit, kind, name, fileName, thumbnail, duration, hotspots }) => (
+      { id, ref, hideFromMenu: hideFromMenu === true, viewLimit: viewLimit || null, kind, name, fileName, thumbnail, duration, hotspots }
     )),
   })
 }
@@ -1926,6 +2058,7 @@ async function restoreProject() {
         scenes.push({
           ...scene,
           hotspots: Array.isArray(scene.hotspots) ? scene.hotspots : [],
+          viewLimit: viewLimitFrom(scene.viewLimit) || undefined,
           file,
           url: URL.createObjectURL(file),
         })
@@ -2096,6 +2229,11 @@ function bindEvents() {
   bindCharCount('#new-info-description', '#new-info-description-count')
   $('#tour-settings').addEventListener('click', openSettings)
   $('#new-tour').addEventListener('click', requestNewTour)
+  $('#look-choices').addEventListener('click', (event) => {
+    const choice = event.target.closest('[data-look]')
+    if (choice) setLookMode(choice.dataset.look)
+  })
+  $('#look-recentre').addEventListener('click', recentreLook)
   document.querySelectorAll('[data-plain-branding]').forEach((input) => {
     input.addEventListener('change', () => {
       state.plainBranding = input.checked

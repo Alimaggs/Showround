@@ -40,7 +40,7 @@ export const playerHtml = `<!doctype html>
 
 const embedStyles = `html,body{height:100%}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}body.embed{background:#0e1112}body.embed #viewer{position:relative;height:100%;width:100%;overflow:hidden}.embed-scene{position:absolute;top:12px;right:12px;z-index:6}.embed-scene select{width:auto;max-width:230px;height:auto;padding:8px 11px;border:1px solid #ffffff3d;border-radius:9px;background:#101817d1;color:#fff;font-size:11px;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}.embed-scene select option{color:#171b1c;background:#fff}.embed-transport{position:absolute;left:14px;right:14px;bottom:44px;z-index:6;display:grid;grid-template-columns:30px 40px 1fr 40px;gap:10px;align-items:center;padding:8px 13px;border-radius:26px;background:#101817bf;color:#e7edea;font-size:10px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}.embed-transport button{width:28px;height:28px;padding:0;border:0;border-radius:50%;background:var(--orange);color:#171b1c;font-size:11px;cursor:pointer}body.embed.still .embed-transport{display:none}.embed-credit{position:absolute;right:12px;bottom:12px;z-index:6;padding:6px 11px;border-radius:20px;background:#101817bf;color:#fff;font-size:10px;text-decoration:none;opacity:.9;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}.embed-credit:hover{opacity:1;text-decoration:underline}body.embed .hint{left:14px;bottom:14px;transform:none}body.embed.still .hint{bottom:14px}@media (max-width:520px){.embed-credit{left:12px;right:auto}body.embed .hint{display:none}}body.embed .embed-scene{display:flex;align-items:center;gap:8px}#fullscreen{flex:none;width:32px;height:32px;padding:0;display:grid;place-items:center;border:1px solid #ffffff3d;border-radius:9px;background:#101817d1;color:#fff;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}#fullscreen:hover{background:#101817}#fullscreen svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}body.embed .embed-credit.plain{padding:3px 8px;border-radius:12px;background:#10181799;font-size:8.5px;letter-spacing:.02em;opacity:.8}`
 
-export const playerStyles = `@import url('https://fonts.googleapis.com/css2?family=Bungee&display=swap');:root{font-family:Arial,sans-serif;color:#171b1c;background:#0e1112;--orange:#f17022;--aqua:#62c2cc;--ice:#e4f6f8;--lime:#eeff66}*{box-sizing:border-box}body{margin:0;overflow:hidden}header{height:64px;padding:0 22px;display:grid;grid-template-columns:180px 1fr 180px;align-items:center;background:#fff}header h1{text-align:center;font-size:16px;margin:0}.brand{display:flex;align-items:center}.brand-mark{display:inline-grid;place-items:center;width:36px;height:36px;margin-right:8px;border-radius:50%;background:var(--orange);flex:none}.brand-mark svg{width:33px;height:33px;stroke-linecap:round;stroke-linejoin:round}.brand-lockup{display:flex;flex-direction:column;gap:2px}.brand-name{font-family:'Bungee','Arial Black',Impact,sans-serif;font-size:15px;font-weight:400;letter-spacing:-.3px;text-transform:uppercase;line-height:1}.brand-by{font-size:9px;font-weight:700;color:#8b9491;line-height:1}.orbit-arc{fill:none;stroke:#fff;stroke-width:5.5}.orbit-head,.orbit-core{fill:#fff;stroke:none}.brand-name b{color:var(--orange);font-weight:400}select{width:100%;padding:8px;border:1px solid #dcebed;border-radius:7px;background:#fff}main{position:relative;height:calc(100vh - 120px);overflow:hidden}canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}#hotspots{position:absolute;inset:0;overflow:hidden;pointer-events:none}.hotspot{position:absolute;top:0;left:0;width:0;height:0;border:0;padding:0;background:none;pointer-events:auto;cursor:pointer;transition:opacity .15s}.hotspot.hidden{opacity:0;pointer-events:none}.hotspot>i{position:absolute;left:0;top:0;z-index:2;width:42px;height:42px;display:grid;place-items:center;transform:translate(-50%,-50%);border:3px solid #fff;border-radius:50%;background:var(--lime);color:#171b1c;font-style:normal;box-shadow:0 5px 18px #0007}.pin-icon{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.hotspot.info>i{background:var(--aqua)}.card{position:absolute;left:0;top:0;z-index:1;width:max-content;min-width:130px;max-width:250px;overflow:hidden;transform:translate(14px,-50%);padding:9px 13px 9px 18px;border-radius:0 8px 8px 0;background:#17201ee8;color:#fff;text-align:left;box-shadow:0 5px 18px #0005}.hotspot.flipped .card{left:auto;right:0;transform:translate(-14px,-50%);padding:9px 18px 9px 13px;border-radius:8px 0 0 8px}.card strong{display:block;font-size:12px;line-height:1.35;overflow-wrap:anywhere}.card p{display:none;margin:7px 0 0;color:#dce8e3;font-size:10px;line-height:1.5;overflow-wrap:anywhere}.info:hover .card p,.info.open .card p{display:block}.link .card{opacity:0;transition:.15s}.link:hover .card{opacity:1}.brand-plain a{color:#8b9491;font-size:9px;font-weight:700;letter-spacing:.02em;text-decoration:none}.brand-plain a:hover{text-decoration:underline}#scene-ref{position:absolute;left:12px;top:12px;z-index:6;padding:6px 9px;border-radius:7px;background:#101817d9;color:#fff;font:700 13px/1 ui-monospace,Consolas,monospace;letter-spacing:.05em;pointer-events:none}#scene-ref[hidden]{display:none}#loading{position:absolute;inset:0;display:grid;place-items:center;background:#16201d;color:#fff}.hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:7px 12px;border-radius:20px;background:#101817cc;color:#fff;font-size:10px;pointer-events:none}footer{height:56px;padding:0 24px;display:grid;grid-template-columns:34px 42px 1fr 42px;gap:10px;align-items:center;background:#fff;color:#6d7773;font-size:10px}footer button{width:32px;height:32px;border:0;border-radius:50%;background:var(--orange);cursor:pointer}body.still footer{display:none}body.still main{height:calc(100vh - 64px)}input[type=range]{accent-color:var(--orange)}.error{color:#ff9c76}` + embedStyles
+export const playerStyles = `@import url('https://fonts.googleapis.com/css2?family=Bungee&display=swap');:root{font-family:Arial,sans-serif;color:#171b1c;background:#0e1112;--orange:#f17022;--aqua:#62c2cc;--ice:#e4f6f8;--lime:#eeff66}*{box-sizing:border-box}body{margin:0;overflow:hidden}header{height:64px;padding:0 22px;display:grid;grid-template-columns:180px 1fr 180px;align-items:center;background:#fff}header h1{text-align:center;font-size:16px;margin:0}.brand{display:flex;align-items:center}.brand-mark{display:inline-grid;place-items:center;width:36px;height:36px;margin-right:8px;border-radius:50%;background:var(--orange);flex:none}.brand-mark svg{width:33px;height:33px;stroke-linecap:round;stroke-linejoin:round}.brand-lockup{display:flex;flex-direction:column;gap:2px}.brand-name{font-family:'Bungee','Arial Black',Impact,sans-serif;font-size:15px;font-weight:400;letter-spacing:-.3px;text-transform:uppercase;line-height:1}.brand-by{font-size:9px;font-weight:700;color:#8b9491;line-height:1}.orbit-arc{fill:none;stroke:#fff;stroke-width:5.5}.orbit-head,.orbit-core{fill:#fff;stroke:none}.brand-name b{color:var(--orange);font-weight:400}select{width:100%;padding:8px;border:1px solid #dcebed;border-radius:7px;background:#fff}main{position:relative;height:calc(100vh - 120px);overflow:hidden}canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}#hotspots{position:absolute;inset:0;overflow:hidden;pointer-events:none}.hotspot{position:absolute;top:0;left:0;width:0;height:0;border:0;padding:0;background:none;pointer-events:auto;cursor:pointer;transition:opacity .15s}.hotspot.hidden{opacity:0;pointer-events:none}.hotspot>i{position:absolute;left:0;top:0;z-index:2;width:42px;height:42px;display:grid;place-items:center;transform:translate(-50%,-50%);border:3px solid #fff;border-radius:50%;background:var(--lime);color:#171b1c;font-style:normal;box-shadow:0 5px 18px #0007}.pin-icon{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.hotspot.info>i{background:var(--aqua)}.card{position:absolute;left:0;top:0;z-index:1;width:max-content;min-width:130px;max-width:250px;overflow:hidden;transform:translate(14px,-50%);padding:9px 13px 9px 18px;border-radius:0 8px 8px 0;background:#17201ee8;color:#fff;text-align:left;box-shadow:0 5px 18px #0005}.hotspot.flipped .card{left:auto;right:0;transform:translate(-14px,-50%);padding:9px 18px 9px 13px;border-radius:8px 0 0 8px}.card strong{display:block;font-size:12px;line-height:1.35;overflow-wrap:anywhere}.card p{display:none;margin:7px 0 0;color:#dce8e3;font-size:10px;line-height:1.5;overflow-wrap:anywhere}.info:hover .card p,.info.open .card p{display:block}.link .card{opacity:0;transition:.15s}.link:hover .card{opacity:1}.fixed-view .hint{display:none}.fixed-view canvas,.fixed-view canvas:active{cursor:default}.brand-plain a{color:#8b9491;font-size:9px;font-weight:700;letter-spacing:.02em;text-decoration:none}.brand-plain a:hover{text-decoration:underline}#scene-ref{position:absolute;left:12px;top:12px;z-index:6;padding:6px 9px;border-radius:7px;background:#101817d9;color:#fff;font:700 13px/1 ui-monospace,Consolas,monospace;letter-spacing:.05em;pointer-events:none}#scene-ref[hidden]{display:none}#loading{position:absolute;inset:0;display:grid;place-items:center;background:#16201d;color:#fff}.hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:7px 12px;border-radius:20px;background:#101817cc;color:#fff;font-size:10px;pointer-events:none}footer{height:56px;padding:0 24px;display:grid;grid-template-columns:34px 42px 1fr 42px;gap:10px;align-items:center;background:#fff;color:#6d7773;font-size:10px}footer button{width:32px;height:32px;border:0;border-radius:50%;background:var(--orange);cursor:pointer}body.still footer{display:none}body.still main{height:calc(100vh - 64px)}input[type=range]{accent-color:var(--orange)}.error{color:#ff9c76}` + embedStyles
 
 
 export const embedHtml = `<!doctype html>
@@ -149,6 +149,29 @@ if(document.body.classList.contains('embed')){
 
 let sceneLabel=scene=>scene.name;
 
+// How far a visitor may turn in the current scene, from its viewLimit: the
+// direction at the middle of what they may see and how many degrees that
+// covers, where 0 holds the view still. Scenes without one, which is every
+// scene in a tour made before this existed, turn all the way round.
+const limitOf=target=>{const l=target&&target.viewLimit;if(!l)return null;const yaw=Number(l.yaw),pitch=Number(l.pitch),range=Number(l.range);return Number.isFinite(yaw)&&Number.isFinite(range)&&range<360?{yaw:yaw,pitch:Number.isFinite(pitch)?pitch:0,range:Math.max(0,range)}:null};
+// The limit is on what can be seen, not where the middle of the screen
+// points, so the turn allowed either way is half the range less half the
+// width of the picture. Looking up or down brings more of the scene into the
+// corners, which the pitch term accounts for. The editor's Preview has the
+// same sums in applyViewLimit and the two must agree.
+function applyViewLimit(){
+  const limit=limitOf(currentScene);
+  if(!limit)return;
+  if(!limit.range){longitude=limit.yaw;latitude=limit.pitch;return}
+  const tanHalfHeight=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
+  const pitch=THREE.MathUtils.degToRad(Math.max(-85,Math.min(85,latitude)));
+  const forward=Math.cos(pitch)-tanHalfHeight*Math.abs(Math.sin(pitch));
+  const halfWidth=forward>0?THREE.MathUtils.radToDeg(Math.atan2(tanHalfHeight*camera.aspect,forward)):180;
+  const room=Math.max(0,limit.range/2-halfWidth);
+  const offset=((longitude-limit.yaw)%360+540)%360-180;
+  longitude=limit.yaw+Math.max(-room,Math.min(room,offset));
+}
+
 async function loadTour(){
   try{
     tour=await fetch('./tour.json').then(response=>{if(!response.ok)throw new Error('Tour data could not be loaded');return response.json()});
@@ -182,7 +205,9 @@ function loadScene(id,view){
   const start=viewOf(view)||(id===tour.entrySceneId?viewOf(tour.entryView):null);
   const source=currentScene.src||currentScene.video;
   const still=currentScene.kind==='photo';
-  longitude=start?start.yaw:0;latitude=start?start.pitch:0;
+  // A scene with a limit opens facing the middle of what may be seen.
+  const opening=start||limitOf(currentScene);
+  longitude=opening?opening.yaw:0;latitude=opening?opening.pitch:0;
   // In a scene that is off the menu the picker still has to say where the
   // visitor is, so it gets an entry for as long as they are there. It is
   // marked hidden, which keeps it out of the opened list in most browsers.
@@ -195,6 +220,8 @@ function loadScene(id,view){
   if(refBadge){refBadge.textContent=currentScene.ref||'';refBadge.hidden=!currentScene.ref}
   renderHotspots();
   document.body.classList.toggle('still',still);
+  const held=limitOf(currentScene);
+  document.body.classList.toggle('fixed-view',Boolean(held&&!held.range));
   const loading=document.querySelector('#loading');
   loading.textContent='Loading scene\u2026';loading.classList.remove('error');loading.style.display='grid';
   if(still){video.pause();showPhoto(currentScene,source);return}
@@ -314,6 +341,7 @@ function animate(){
   if(tween)tween(performance.now());
   const width=viewer.clientWidth,height=viewer.clientHeight;
   renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();
+  applyViewLimit();
   latitude=Math.max(-85,Math.min(85,latitude));
   const phi=THREE.MathUtils.degToRad(90-latitude),theta=THREE.MathUtils.degToRad(longitude);
   camera.lookAt(500*Math.sin(phi)*Math.cos(theta),500*Math.cos(phi),500*Math.sin(phi)*Math.sin(theta));
@@ -321,9 +349,11 @@ function animate(){
 }
 
 renderer.domElement.addEventListener('pointerdown',event=>{if(travelling)return;dragging=true;startX=event.clientX;startY=event.clientY;startLong=longitude;startLat=latitude;renderer.domElement.setPointerCapture(event.pointerId)});
-renderer.domElement.addEventListener('pointermove',event=>{if(!dragging)return;longitude=startLong+(startX-event.clientX)*.14;latitude=startLat+(event.clientY-startY)*.14});
+// Each move starts from where the last one was allowed to reach, so a drag
+// held against a limit turns back the moment it is reversed.
+renderer.domElement.addEventListener('pointermove',event=>{if(!dragging)return;longitude=startLong+(startX-event.clientX)*.14;latitude=startLat+(event.clientY-startY)*.14;applyViewLimit();startX=event.clientX;startY=event.clientY;startLong=longitude;startLat=Math.max(-85,Math.min(85,latitude))});
 renderer.domElement.addEventListener('pointerup',()=>dragging=false);
-renderer.domElement.addEventListener('wheel',event=>{camera.fov=Math.max(35,Math.min(90,camera.fov+event.deltaY*.04));camera.updateProjectionMatrix()},{passive:true});
+renderer.domElement.addEventListener('wheel',event=>{const limit=limitOf(currentScene);if(limit&&!limit.range)return;camera.fov=Math.max(35,Math.min(90,camera.fov+event.deltaY*.04));camera.updateProjectionMatrix()},{passive:true});
 document.querySelector('#play').addEventListener('click',()=>video.paused?video.play():video.pause());
 document.querySelector('#seek').addEventListener('input',event=>{if(Number.isFinite(video.duration))video.currentTime=event.target.value/1000*video.duration});
 video.addEventListener('timeupdate',()=>{document.querySelector('#current').textContent=formatTime(video.currentTime);document.querySelector('#duration').textContent=formatTime(video.duration);document.querySelector('#seek').value=video.duration?video.currentTime/video.duration*1000:0});

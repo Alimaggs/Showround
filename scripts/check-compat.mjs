@@ -197,6 +197,27 @@ const fixtures = [
     },
   },
   {
+    // Showround 0.15.0: a limit on how far a visitor may turn. One scene held
+    // to half, one fixed, and one whose limit is nonsense and must be dropped.
+    name: 'v2-view-limit',
+    expect: { version: 2, kinds: ['photo', 'photo', 'photo'], theme: DEFAULT_THEME, entryView: null },
+    media: { 'media/a.jpg': photo, 'media/b.jpg': photo, 'media/c.jpg': photo },
+    manifest: {
+      version: 2,
+      name: 'Limits',
+      entrySceneId: 's-a',
+      scenes: [
+        { id: 's-a', viewLimit: { yaw: 40, pitch: 2, range: 180 }, kind: 'photo', name: 'a', fileName: 'a.jpg', src: './media/a.jpg', duration: 0, hotspots: [] },
+        { id: 's-b', viewLimit: { yaw: -90, pitch: 0, range: 0 }, kind: 'photo', name: 'b', fileName: 'b.jpg', src: './media/b.jpg', duration: 0, hotspots: [] },
+        { id: 's-c', viewLimit: { yaw: 'east', range: 180 }, kind: 'photo', name: 'c', fileName: 'c.jpg', src: './media/c.jpg', duration: 0, hotspots: [] },
+      ],
+    },
+    extra(tour, check) {
+      const limits = JSON.stringify(tour.scenes.map((scene) => scene.viewLimit))
+      check(limits === JSON.stringify([{ yaw: 40, pitch: 2, range: 180 }, { yaw: -90, pitch: 0, range: 0 }, null]), `viewLimit ${limits}`)
+    },
+  },
+  {
     // Views that are malformed or out of range should be cleaned up or
     // dropped, never passed through to the viewer.
     name: 'v2-bad-views',
@@ -268,6 +289,7 @@ async function checkTour(label, bytes, expect, extra) {
   if (!label.includes('refs')) check(tour.showRefs === false && tour.scenes.every((scene) => scene.ref === null), 'a tour without references shows none')
   if (!label.includes('branding')) check(tour.branding === 'full', 'a tour without the setting keeps full branding')
   if (!label.includes('off-menu')) check(tour.scenes.every((scene) => scene.hideFromMenu === false), 'a tour without the setting lists every scene')
+  if (!label.includes('view-limit')) check(tour.scenes.every((scene) => scene.viewLimit === null), 'a tour without limits turns all the way round')
   if (extra) extra(tour, check)
   if (expect.entryView === null) {
     const stray = tour.scenes.flatMap((scene) => scene.hotspots).filter((h) => h.targetView && label.startsWith('v1'))

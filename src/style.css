@@ -127,6 +127,7 @@ h2, h3, p { margin: 0; }
 }
 .scene-item.off-menu .scene-copy strong { color: #7d8783; }
 .scene-off-menu { position: absolute; z-index: 1; right: 4px; top: 4px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: #152b22c7; color: #fff; }
+.scene-thumb .scene-limit { position: absolute; z-index: 1; left: 4px; bottom: 3px; padding: 1px 4px; border-radius: 3px; background: var(--accent); color: var(--ink); font-size: 8px; font-style: normal; font-weight: 700; }
 .scene-off-menu svg { width: 11px; height: 11px; stroke-width: 2; }
 .scene-item.is-renaming { background: #fff; border-color: #62c2cc; box-shadow: 0 0 0 3px #62c2cc33; }
 .scene-item.is-renaming .scene-open { cursor: default; }
@@ -354,6 +355,15 @@ dialog p { color: #87918c; font-size: 11px; margin-bottom: 22px; }
 .size-summary dd { margin: 0; font-weight: 700; text-align: right; }
 dialog .dialog-note { margin: 12px 0 0; color: #7d8783; font-size: 10px; line-height: 1.5; }
 .export-option { margin-top: 16px; }
+.scene-look { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); text-align: left; }
+.segmented { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid #dce2df; border-radius: 8px; overflow: hidden; background: #fff; }
+.segmented button { height: 32px; padding: 0 4px; border: 0; border-left: 1px solid #dce2df; background: #fff; color: #65706b; font-size: 11px; font-weight: 600; cursor: pointer; }
+.segmented button:first-child { border-left: 0; }
+.segmented button:hover { background: #f7f8f7; }
+.segmented button.selected { background: var(--ice); color: #247b84; }
+.scene-look .text-button { margin-top: 6px; padding-left: 0; }
+.inspector-empty .look-warning { margin-top: 8px; color: #b64806; font-size: 10px; line-height: 1.45; }
+.off-limits { position: absolute; z-index: 7; left: 50%; top: 14px; transform: translateX(-50%); padding: 7px 12px; border-radius: 20px; background: #b64806e6; color: #fff; font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .settings-refs { padding-top: 16px; border-top: 1px solid var(--line); }
 dialog .toggle-row { display: flex; align-items: center; gap: 9px; margin: 0; color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer; }
 dialog .toggle-row input { flex: none; width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }

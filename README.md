@@ -36,6 +36,35 @@ hotspot as `targetView`, and changing the hotspot's target clears it.
 Both are `{ "yaw": degrees, "pitch": degrees }`. Opening a scene any other
 way, from the scene list or the location menu, uses the default view.
 
+## Limiting the view
+
+A scene normally turns all the way round. **Look around**, in the panel on
+the right while no interaction is selected, can hold it to **Half** or
+**Fixed**. Half keeps a visitor to 180 degrees of the scene, for hiding
+whatever is behind the camera. Fixed holds the view still, with no turning
+and no zoom.
+
+The author turns to face the middle of what should be shown and then chooses.
+That direction and the width are stored on the scene as
+`viewLimit: { yaw, pitch, range }`, with a range of 0 for Fixed. Changing
+between Half and Fixed keeps the direction; Re-centre takes a new one.
+
+The limit is on what can be seen, not on where the middle of the screen
+points. The turn allowed either way is half the range less half the width of
+the picture, so the edge of the picture stops at the limit whatever the
+screen shape or zoom. Looking up or down brings more of the scene into the
+corners, so the allowed turn narrows as the view tilts.
+
+It applies in Preview and in published tours, not while editing, because the
+author has to be able to place pins anywhere. A pill over the viewer says
+when the author is facing the part visitors cannot see, and the panel counts
+any pins that lie outside the half. A starting or arrival view that points
+outside the limit is brought back to the nearest allowed direction.
+
+The sums are in `applyViewLimit`, once in the editor's `createViewer`
+(`src/main.js`) and once in the player script (`src/export-player.js`), and
+the two must be kept in step.
+
 ## Moving between scenes
 
 Following a hotspot in Preview or in a published tour turns the camera
@@ -164,7 +193,8 @@ There are two exports, and both produce the same kind of zip. Either can be
 published, and either can be imported again.
 
 **Back up** exports the media exactly as it was added. The file is named
-`<tour>-backup.zip`. This is the one to keep, and the one to import when
+`<tour>-backup.zip`, where a compressed export is `<tour>-tour.zip`. This
+is the one to keep, and the one to import when
 carrying on with a tour on another computer.
 
 **Compress and export** is for putting a tour online. Photos wider than the
@@ -194,7 +224,7 @@ npm test
 ```
 
 runs `scripts/check-compat.mjs`, which builds a sample zip in each format
-that has shipped (Chaos360, 0.1 to 0.4, 0.5 with colours, 0.6 with views, 0.10 compressed, 0.11 references, 0.12 branding, 0.14 scenes off the menu),
+that has shipped (Chaos360, 0.1 to 0.4, 0.5 with colours, 0.6 with views, 0.10 compressed, 0.11 references, 0.12 branding, 0.14 scenes off the menu, 0.15 view limits),
 imports each one, and checks that zips which are not tours are refused with a
 readable message. Pass `--write <dir>` to keep the sample zips for importing
 by hand. When the format changes, add a fixture that mirrors the new export

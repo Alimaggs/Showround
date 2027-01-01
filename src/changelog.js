@@ -7,6 +7,18 @@
 
 export const releases = [
   {
+    version: '0.15.0',
+    date: '2027-01-01',
+    title: 'Limit how far visitors can turn',
+    notes: [
+      'Each scene has a new Look around setting in the panel on the right: Full circle, Half or Fixed. Use Half to keep something out of sight, such as scaffolding behind the camera.',
+      'Turn the scene to face the middle of what you want shown, then choose Half or Fixed. Visitors never see past the edge of that half, on any screen.',
+      'While you edit you can still turn all the way round to place pins. The limit applies in Preview and in tours you export, and Showround tells you if a pin ends up where visitors cannot reach it.',
+      'Scenes you have not changed still turn all the way round, and tours you have already made open exactly as before.',
+      'Exported files are now named for what they are: a compressed export ends in -tour and a backup ends in -backup.',
+    ],
+  },
+  {
     version: '0.14.0',
     date: '2027-01-01',
     title: 'Choose which scenes are on the menu',
