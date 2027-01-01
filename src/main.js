@@ -172,7 +172,7 @@ document.querySelector('#app').innerHTML = `
         <div class="view-hint" id="view-hint"><span>↔</span> Drag to look around</div>
       </div>
 
-      <div class="timeline-panel" id="timeline-panel">
+      <div class="timeline-panel still" id="timeline-panel">
         <div class="player-controls">
           <button class="play-button" id="play" disabled>${icons.play}</button>
           <span id="current-time">00:00</span>
@@ -983,7 +983,8 @@ function showEmptyStage() {
   video.pause()
   video.removeAttribute('src')
   video.load()
-  $('#timeline-panel').classList.remove('still')
+  // With no scene open there is no video to play either.
+  $('#timeline-panel').classList.add('still')
   $('#active-scene-name').textContent = 'No scene selected'
   $('#timeline-title').textContent = 'Choose a scene'
   $('#timeline-info').textContent = 'Upload photos to get started'
