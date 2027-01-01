@@ -1,0 +1,369 @@
+// The publishing server: takes a tour from the editor and serves it to
+// visitors. Stage one has no accounts. One key, held by the owner, allows
+// publishing; everything under /t/ is public to anyone with the link.
+//
+//   /api/...   for the editor, with the key     (see the routes in handleApi)
+//   /t/<id>/   a published tour, for visitors
+//
+// A tour is stored as
+//
+//   tours/<id>/meta.json                 which version is live, and its details
+//   tours/<id>/<version>/tour.json       the manifest, rebuilt by manifest.js
+//   tours/<id>/<version>/media/001.jpg   photos, checked and cleaned by jpeg.js
+//   tours/<id>/<version>/pending.json    what an unfinished upload still expects
+//
+// Publishing again uploads a whole new version beside the live one and then
+// switches meta.json to it, so visitors never see a half-updated tour.
+//
+// The player's own files (page, script, styles) are never uploaded. They come
+// from src/export-player.js in this repository, so an uploader cannot put a
+// page or script of their own on the tours address.
+
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { pipeline } from 'node:stream/promises'
+import { embedHtml, playerHtml, playerScript, playerStyles, withPlainBranding } from '../src/export-player.js'
+import { pinIcons } from '../src/pin-icons.js'
+import { cleanJpeg } from './jpeg.js'
+import { publishedManifest, Refused } from './manifest.js'
+
+const TOUR_ID = /^[a-z2-7]{16}$/
+const VERSION = /^v[a-z0-9]{10,24}$/
+const PHOTO = /^[0-9]{3}\.jpg$/
+const DAY = 24 * 60 * 60 * 1000
+
+// Sixteen letters and digits from 80 random bits: a tour's address cannot be
+// guessed or counted through. Lower case, with nothing that reads as another.
+function newTourId() {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz234567'
+  return [...crypto.randomBytes(16)].map((byte) => alphabet[byte % 32]).join('')
+}
+
+const newVersion = () => `v${Date.now().toString(36)}${crypto.randomBytes(4).toString('hex')}`
+
+function playerFiles() {
+  const require = createRequire(import.meta.url)
+  const three = path.dirname(require.resolve('three'))
+  const iconPaths = Object.fromEntries(Object.entries(pinIcons).map(([name, icon]) => [name, icon.path]))
+  const script = 'text/javascript; charset=utf-8'
+  return {
+    'index.html': { type: 'text/html; charset=utf-8', body: playerHtml, plain: withPlainBranding(playerHtml) },
+    'embed.html': { type: 'text/html; charset=utf-8', body: embedHtml, plain: withPlainBranding(embedHtml) },
+    'styles.css': { type: 'text/css; charset=utf-8', body: playerStyles, cache: true },
+    'player.js': { type: script, body: playerScript.replace('__PIN_ICONS__', JSON.stringify(iconPaths)), cache: true },
+    'three.module.js': { type: script, body: fs.readFileSync(path.join(three, 'three.module.min.js')), cache: true },
+    'three.core.min.js': { type: script, body: fs.readFileSync(path.join(three, 'three.core.min.js')), cache: true },
+  }
+}
+
+// What a tour page is allowed to load and run. Scripts only from the tour's
+// own address, so markup that somehow reached the page still could not run.
+const TOUR_POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://showround.app",
+  'font-src https://fonts.gstatic.com',
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ')
+
+export function createApp({ config, storage, log = console }) {
+  const files = playerFiles()
+  const keyDigest = crypto.createHash('sha256').update(config.publishKey).digest()
+  const failures = new Map()
+  const liveCache = new Map()
+  const toursHost = config.toursOrigin ? new URL(config.toursOrigin).host.toLowerCase() : ''
+
+  const metaKey = (id) => `tours/${id}/meta.json`
+  const readJson = async (key) => {
+    const object = await storage.get(key)
+    if (!object) return null
+    try { return JSON.parse((await object.bytes()).toString('utf8')) } catch { return null }
+  }
+  const writeJson = (key, value) => storage.put(key, Buffer.from(JSON.stringify(value)), 'application/json')
+
+  // Which version of a tour is live. Asked for on every photo a visitor
+  // loads, so the answer is remembered for a few seconds.
+  async function liveTour(id) {
+    const cached = liveCache.get(id)
+    if (cached && cached.until > Date.now()) return cached.meta
+    const meta = await readJson(metaKey(id))
+    liveCache.set(id, { meta, until: Date.now() + 5000 })
+    if (liveCache.size > 5000) liveCache.delete(liveCache.keys().next().value)
+    return meta
+  }
+
+  function addressOf(request) {
+    const forwarded = config.trustProxy ? String(request.headers['x-forwarded-for'] || '').split(',')[0].trim() : ''
+    return forwarded || request.socket.remoteAddress || 'unknown'
+  }
+
+  function originOf(request) {
+    const proto = config.trustProxy ? String(request.headers['x-forwarded-proto'] || '').split(',')[0].trim() : ''
+    return `${proto === 'https' || proto === 'http' ? proto : 'http'}://${request.headers.host}`
+  }
+
+  const tourUrls = (request, id) => {
+    const base = `${config.toursOrigin || originOf(request)}/t/${id}/`
+    return { url: base, embedUrl: `${base}embed.html` }
+  }
+
+  function send(response, status, body, headers = {}) {
+    const bytes = Buffer.isBuffer(body) ? body : Buffer.from(body ?? '')
+    response.writeHead(status, {
+      'Content-Length': bytes.length,
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      ...(config.production ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
+      ...headers,
+    })
+    response.end(response.req.method === 'HEAD' ? undefined : bytes)
+  }
+
+  const sendJson = (response, status, value, headers = {}) => send(response, status, JSON.stringify(value), {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Frame-Options': 'DENY',
+    ...headers,
+  })
+
+  // Reads a request body, giving up as soon as it passes the limit so that an
+  // oversized upload is never held in memory.
+  async function bodyOf(request, limit) {
+    if (Number(request.headers['content-length']) > limit) throw new Refused('That is larger than a hosted tour allows.', 413)
+    const chunks = []
+    let size = 0
+    for await (const chunk of request) {
+      size += chunk.length
+      if (size > limit) throw new Refused('That is larger than a hosted tour allows.', 413)
+      chunks.push(chunk)
+    }
+    return Buffer.concat(chunks)
+  }
+
+  // ---- the editor's side ---------------------------------------------------
+
+  function authorised(request) {
+    const address = addressOf(request)
+    const record = failures.get(address)
+    if (record && record.until > Date.now() && record.count >= 10) throw new Refused('Too many wrong keys. Wait a few minutes and try again.', 429)
+
+    const header = String(request.headers.authorization || '')
+    const given = header.startsWith('Bearer ') ? header.slice(7) : ''
+    const digest = crypto.createHash('sha256').update(given).digest()
+    if (given && crypto.timingSafeEqual(digest, keyDigest)) return
+
+    const next = record && record.until > Date.now() ? record : { count: 0, until: Date.now() + 10 * 60 * 1000 }
+    next.count += 1
+    failures.set(address, next)
+    if (failures.size > 10000) failures.delete(failures.keys().next().value)
+    throw new Refused('That publishing key was not accepted.', 401)
+  }
+
+  async function startUpload(request, response) {
+    let input
+    try { input = JSON.parse((await bodyOf(request, config.limits.manifestBytes)).toString('utf8')) } catch (error) {
+      if (error.refused) throw error
+      throw new Refused('That is not a Showround tour.')
+    }
+
+    // Publishing over a tour that is already live keeps its address.
+    let id = input?.tourId
+    if (id != null) {
+      if (typeof id !== 'string' || !TOUR_ID.test(id) || !(await readJson(metaKey(id)))) throw new Refused('The tour to replace could not be found. It may have been deleted.', 404)
+    } else {
+      id = newTourId()
+    }
+
+    const version = newVersion()
+    const { manifest, files: expected } = publishedManifest(input?.manifest, config.limits, `./media/${version}/`)
+    await writeJson(`tours/${id}/${version}/pending.json`, { manifest, files: expected, createdAt: Date.now() })
+    sendJson(response, 201, { tourId: id, version, files: expected, maxPhotoBytes: config.limits.photoBytes })
+  }
+
+  async function pendingUpload(id, version) {
+    const pending = TOUR_ID.test(id) && VERSION.test(version) ? await readJson(`tours/${id}/${version}/pending.json`) : null
+    const live = pending ? await readJson(metaKey(id)) : null
+    if (!pending || live?.version === version) throw new Refused('That upload is not open. Start publishing again.', 404)
+    return pending
+  }
+
+  async function receivePhoto(request, response, id, version, name) {
+    const pending = await pendingUpload(id, version)
+    if (!PHOTO.test(name) || !pending.files.some((file) => file.name === name)) throw new Refused('That photo is not part of this tour.', 404)
+    const photo = cleanJpeg(await bodyOf(request, config.limits.photoBytes), { maxPixels: config.limits.photoPixels })
+    await storage.put(`tours/${id}/${version}/media/${name}`, photo.bytes, 'image/jpeg')
+    sendJson(response, 200, { name, bytes: photo.bytes.length })
+  }
+
+  async function finishUpload(request, response, id, version) {
+    const pending = await pendingUpload(id, version)
+    let bytes = 0
+    for (const file of pending.files) {
+      const size = await storage.size(`tours/${id}/${version}/media/${file.name}`)
+      if (size == null) throw new Refused('Some photos did not arrive. Try publishing again.', 409)
+      bytes += size
+    }
+
+    const previous = await readJson(metaKey(id))
+    const now = new Date().toISOString()
+    const meta = {
+      id,
+      name: pending.manifest.name,
+      version,
+      scenes: pending.manifest.scenes.length,
+      bytes,
+      branding: pending.manifest.branding === 'minimal' ? 'minimal' : 'full',
+      createdAt: previous?.createdAt || now,
+      updatedAt: now,
+    }
+    await writeJson(`tours/${id}/${version}/tour.json`, pending.manifest)
+    await writeJson(metaKey(id), meta)
+    liveCache.delete(id)
+
+    // The version that was live stays for now: a visitor part way round the
+    // old tour is still loading its photos. Anything older goes.
+    for (const folder of await storage.folders(`tours/${id}/`)) {
+      if (folder !== version && folder !== previous?.version) await storage.removeAll(`tours/${id}/${folder}/`)
+    }
+    sendJson(response, 200, { ...meta, ...tourUrls(request, id) })
+  }
+
+  async function listTours(request, response) {
+    const tours = []
+    for (const id of await storage.folders('tours/')) {
+      if (!TOUR_ID.test(id)) continue
+      const meta = await readJson(metaKey(id))
+      if (meta) {
+        tours.push({ ...meta, ...tourUrls(request, id) })
+        continue
+      }
+      // Never published: an upload that was started and abandoned. Cleared
+      // once it is a day old, so that one still in progress is left alone.
+      const versions = await storage.folders(`tours/${id}/`)
+      const started = await Promise.all(versions.map((version) => readJson(`tours/${id}/${version}/pending.json`)))
+      if (started.every((pending) => !pending || Date.now() - pending.createdAt > DAY)) await storage.removeAll(`tours/${id}/`)
+    }
+    tours.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    sendJson(response, 200, { tours })
+  }
+
+  async function deleteTour(response, id) {
+    if (!TOUR_ID.test(id) || !(await readJson(metaKey(id)))) throw new Refused('That tour could not be found.', 404)
+    await storage.removeAll(`tours/${id}/`)
+    liveCache.delete(id)
+    sendJson(response, 200, { deleted: id })
+  }
+
+  async function handleApi(request, response, parts) {
+    // Browsers ask permission before sending the key from another address.
+    const origin = request.headers.origin
+    const cors = {}
+    if (origin) {
+      if (!config.allowedOrigins.includes(origin.replace(/\/+$/, ''))) throw new Refused('This address is not allowed to publish here.', 403)
+      Object.assign(cors, {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE',
+        'Access-Control-Allow-Headers': 'authorization, content-type',
+        'Access-Control-Max-Age': '600',
+        Vary: 'Origin',
+      })
+    }
+    for (const [name, value] of Object.entries(cors)) response.setHeader(name, value)
+    if (request.method === 'OPTIONS') return send(response, 204, '')
+
+    authorised(request)
+    const [resource, id, uploads, version, last] = parts
+    const method = request.method
+    if (resource === 'tours' && parts.length === 1 && method === 'GET') return listTours(request, response)
+    if (resource === 'tours' && parts.length === 1 && method === 'POST') return startUpload(request, response)
+    if (resource === 'tours' && parts.length === 2 && method === 'DELETE') return deleteTour(response, id)
+    if (resource === 'tours' && uploads === 'uploads' && parts.length === 5) {
+      if (last === 'complete' && method === 'POST') return finishUpload(request, response, id, version)
+      if (method === 'PUT') return receivePhoto(request, response, id, version, last)
+    }
+    throw new Refused('Not found.', 404)
+  }
+
+  // ---- the visitor's side --------------------------------------------------
+
+  async function handleTour(request, response, parts, folder) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') throw new Refused('Not found.', 404)
+    const [id, ...rest] = parts
+    const meta = TOUR_ID.test(id || '') ? await liveTour(id) : null
+    if (!meta) throw new Refused('This tour is not available.', 404)
+
+    // /t/<id> without its closing slash would resolve the player's files
+    // against the wrong folder.
+    if (!rest.length && !folder) return send(response, 308, '', { Location: `/t/${id}/` })
+    const name = rest.join('/') || 'index.html'
+    const headers = {
+      'Content-Security-Policy': TOUR_POLICY,
+      // Reachable by its link, but not offered to search engines.
+      'X-Robots-Tag': 'noindex, nofollow',
+    }
+
+    const file = Object.hasOwn(files, name) ? files[name] : null
+    if (file) {
+      const body = meta.branding === 'minimal' && file.plain ? file.plain : file.body
+      return send(response, 200, body, { ...headers, 'Content-Type': file.type, 'Cache-Control': file.cache ? 'public, max-age=300' : 'no-cache' })
+    }
+
+    if (name === 'tour.json') {
+      const object = await storage.get(`tours/${id}/${meta.version}/tour.json`)
+      if (!object) throw new Refused('This tour is not available.', 404)
+      return send(response, 200, await object.bytes(), { ...headers, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' })
+    }
+
+    const [media, version, photo] = rest
+    if (rest.length === 3 && media === 'media' && VERSION.test(version) && PHOTO.test(photo)) {
+      const object = await storage.get(`tours/${id}/${version}/media/${photo}`)
+      if (!object) throw new Refused('Not found.', 404)
+      response.writeHead(200, {
+        ...headers,
+        'Content-Type': 'image/jpeg',
+        'Content-Length': object.size,
+        'X-Content-Type-Options': 'nosniff',
+        // A version's photos never change, so a browser can keep them.
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      })
+      if (request.method === 'HEAD') return response.end()
+      return pipeline(object.stream(), response)
+    }
+    throw new Refused('Not found.', 404)
+  }
+
+  // ---- routing -------------------------------------------------------------
+
+  return async function handle(request, response) {
+    try {
+      const url = new URL(request.url, 'http://local')
+      // Decoded once, and refused if that reveals anything but plain names.
+      const parts = url.pathname.split('/').filter(Boolean).map((part) => decodeURIComponent(part))
+      if (parts.some((part) => !/^[A-Za-z0-9._-]+$/.test(part) || part.startsWith('.'))) throw new Refused('Not found.', 404)
+      const host = String(request.headers.host || '').toLowerCase()
+
+      if (parts.length === 1 && parts[0] === 'healthz') return sendJson(response, 200, { ok: true })
+      if (parts[0] === 'api') {
+        if (config.apiHost && host !== config.apiHost) throw new Refused('Not found.', 404)
+        return await handleApi(request, response, parts.slice(1))
+      }
+      if (parts[0] === 't') {
+        if (config.apiHost && toursHost && host !== toursHost) throw new Refused('Not found.', 404)
+        return await handleTour(request, response, parts.slice(1), url.pathname.endsWith('/'))
+      }
+      throw new Refused('Not found.', 404)
+    } catch (error) {
+      if (response.headersSent) return response.destroy()
+      if (error.refused) return sendJson(response, error.status, { error: error.message })
+      if (error instanceof URIError) return sendJson(response, 404, { error: 'Not found.' })
+      log.error(error)
+      return sendJson(response, 500, { error: 'Something went wrong on the server.' })
+    }
+  }
+}

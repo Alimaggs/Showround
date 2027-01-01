@@ -128,6 +128,24 @@ where they are, as an entry that is not offered in the opened list. Hiding a
 scene that no hotspot leads to, and that is not the one the tour opens on,
 leaves it unreachable, and the editor says so when it happens.
 
+## Hosted publishing
+
+`/server` is a small publishing server that hosts tours, so a tour can be
+shared by a link without exporting it and uploading the folder by hand. It is
+separate from the editor, which stays a static site. See
+[server/README.md](server/README.md) for what it does, how to run it and how
+to put it on Sevalla.
+
+The editor shows a **Publish** button only when it is built with
+`VITE_PUBLISH_API` set to the server's address (`src/publish.js`). Without it
+nothing about the editor changes. Publishing saves every photo again through a
+canvas, at the size chosen under Compress and export, so what is uploaded is
+always a JPEG with no camera or location details, and the server removes them
+again in case.
+
+This is stage one, for the owner's own tours: one key allows publishing, and
+hosted tours are photos only. `npm run test:server` runs the server's tests.
+
 ## Deleting scenes
 
 The bin on a scene's row deletes it, after a confirmation. Its interactions go

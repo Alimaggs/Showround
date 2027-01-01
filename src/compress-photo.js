@@ -33,14 +33,14 @@ function toJpeg(canvas, quality) {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
 }
 
-async function compress(file, { maxWidth, quality }) {
+async function compress(file, { maxWidth, quality }, always = false) {
   let bitmap
   try {
     bitmap = await createImageBitmap(file)
     const isJpeg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name)
     // A JPEG already inside the limit has nothing to gain: saving it again
     // would cost a little quality for little or no space.
-    if (isJpeg && bitmap.width <= maxWidth) return null
+    if (isJpeg && bitmap.width <= maxWidth && !always) return null
 
     const scale = Math.min(1, maxWidth / bitmap.width)
     const width = Math.round(bitmap.width * scale)
@@ -50,7 +50,7 @@ async function compress(file, { maxWidth, quality }) {
     context.imageSmoothingQuality = 'high'
     context.drawImage(bitmap, 0, 0, width, height)
     const blob = await toJpeg(canvas, quality)
-    if (!blob || blob.type !== 'image/jpeg' || blob.size >= file.size) return null
+    if (!blob || blob.type !== 'image/jpeg' || (blob.size >= file.size && !always)) return null
     return blob
   } catch {
     // A photo the browser cannot decode or is too large to draw goes into the
@@ -71,6 +71,22 @@ export function compressPhoto(file, size) {
     sizes.set(size.key, result)
   }
   return sizes.get(size.key)
+}
+
+// For publishing, where every photo is saved again whatever its size. A copy
+// drawn through a canvas is always a JPEG, is turned the right way up, and
+// carries none of the camera's own details, such as where it was taken.
+// Resolves to null only when the browser could not read the photo at all.
+export function republishedPhoto(file, size) {
+  let sizes = cache.get(file)
+  if (!sizes) cache.set(file, sizes = new Map())
+  const key = `${size.key}:always`
+  if (!sizes.has(key)) {
+    const result = queue.then(() => compress(file, size, true))
+    queue = result.catch(() => {})
+    sizes.set(key, result)
+  }
+  return sizes.get(key)
 }
 
 export function jpegNameFor(fileName) {

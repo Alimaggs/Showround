@@ -1,0 +1,13 @@
+# Only /server and four files from /src go into the publishing server's image.
+.git
+node_modules
+server/node_modules
+server/.data
+server/.env
+dist
+public
+demo
+test
+test-media
+Logos
+*.local

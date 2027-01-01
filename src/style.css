@@ -353,6 +353,21 @@ dialog p { color: #87918c; font-size: 11px; margin-bottom: 22px; }
 .size-summary div + div { border-top: 1px solid var(--line); }
 .size-summary dt { color: #65706b; }
 .size-summary dd { margin: 0; font-weight: 700; text-align: right; }
+.publish-target-hint { margin: -10px 0 14px; }
+dialog .publish-status { margin: 14px 0 0; padding: 9px 12px; border-radius: 9px; background: var(--ice); color: #1f6c74; font-size: 11px; font-weight: 600; }
+dialog .publish-status.problem { background: #fff1e7; color: #b64806; }
+.publish-result { margin-top: 16px; }
+.publish-result label { margin-bottom: 10px; }
+.publish-result textarea { min-height: 64px; font-size: 10px; }
+.publish-result-actions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.publish-result-actions a { text-decoration: none; }
+.published-tours { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.published-tours summary { color: #65706b; font-size: 11px; font-weight: 600; cursor: pointer; }
+.published-tours #published-list { max-height: 190px; margin-top: 8px; overflow-y: auto; }
+.published-tour { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.published-tour strong { display: block; overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.published-tour small { display: block; margin-top: 2px; color: #9aa29e; font-size: 9px; }
+dialog .published-empty { margin: 8px 0 0; }
 dialog .dialog-note { margin: 12px 0 0; color: #7d8783; font-size: 10px; line-height: 1.5; }
 .export-option { margin-top: 16px; }
 .scene-look { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); text-align: left; }

@@ -11,7 +11,8 @@
     "dev": "npm run demo && vite",
     "build": "npm run demo && vite build",
     "preview": "vite preview",
-    "test": "node scripts/check-compat.mjs"
+    "test": "node scripts/check-compat.mjs",
+    "test:server": "npm test --prefix server"
   },
   "devDependencies": {
     "vite": "^8.2.2"

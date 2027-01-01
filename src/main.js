@@ -7,7 +7,8 @@ import { defaultHotspotIcon, defaultInfoIcon, pinIcons, pinIconSvg } from './pin
 import { defaultTheme, inkFor, normalizeHex, pinStyle, presetColors, themeFrom } from './pin-colors.js'
 import { compressedFrom, parseTourZip, refFrom, refsFrom, viewFrom, viewLimitFrom } from './tour-format.js'
 import { deleteMedia, loadProject, putMedia, saveProject } from './project-store.js'
-import { compressPhoto, exportSizes, formatBytes, jpegNameFor } from './compress-photo.js'
+import { compressPhoto, exportSizes, formatBytes, jpegNameFor, republishedPhoto } from './compress-photo.js'
+import { deleteTour, listTours, publishEnabled, publishTour, rememberKey, storedKey } from './publish.js'
 import { currentRelease, releases } from './changelog.js'
 import chaosCreatedLogo from './assets/chaos-created-logo.png'
 import './style.css'
@@ -19,6 +20,7 @@ const icons = {
   upload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 15v4h14v-4"/></svg>',
   hotspot: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>',
   export: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0 5-5m-5 5-5-5M5 19h14"/></svg>',
+  publish: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4.25 4.25 0 0 1 .5 8.47M12 20v-8m0 0-3 3m3-3 3 3"/></svg>',
   embed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.6 4.5l-3.2 15"/></svg>',
   shrink: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l6 6m0-5v5H5M20 20l-6-6m0 5v-5h5"/></svg>',
   import: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V8m0 0 5 5m-5-5-5 5M5 4h14"/></svg>',
@@ -64,6 +66,9 @@ const state = {
   plainBranding: false,
   // References that belonged to deleted scenes and must not be issued again.
   retiredRefs: [],
+  // The hosted tour this project was last published to, so that publishing
+  // again offers to update it. Null until then.
+  publishedId: null,
   pendingImport: null,
   renderer: null,
 }
@@ -90,6 +95,7 @@ document.querySelector('#app').innerHTML = `
       <button class="button secondary" id="preview-tour">Preview</button>
       <button class="button secondary" id="embed-tour">${icons.embed} Embed</button>
       <button class="button secondary" id="import-tour">${icons.import} Import</button>
+      <button class="button secondary" id="publish-tour" title="Host the tour and get a link to share" ${publishEnabled ? '' : 'hidden'}>${icons.publish} Publish</button>
       <button class="button secondary" id="backup-tour" title="Export the tour at full quality, to keep or to carry on editing later">${icons.export} Back up</button>
       <button class="button primary" id="compress-tour" title="Export a smaller copy of the tour for your website">${icons.shrink} Compress and export</button>
       <button class="icon-button whats-new-button" id="whats-new" aria-label="What's new in Showround">${icons.megaphone}</button>
@@ -350,6 +356,41 @@ document.querySelector('#app').innerHTML = `
       <div class="dialog-actions">
         <button class="button secondary" value="cancel">Cancel</button>
         <button class="button primary" id="confirm-compress" value="default">Export</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="publish-dialog">
+    <form method="dialog">
+      <div class="dialog-icon">${icons.publish}</div>
+      <h2>Publish this tour</h2>
+      <p>Hosts the tour and gives you a link to share. Photos are saved again for the web, with camera and location details removed.</p>
+      <div id="publish-key-field" hidden>
+        <label>Publishing key<input id="publish-key" type="password" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <label>Publish as<select id="publish-target"><option value="">A new tour</option></select></label>
+      <small class="field-hint publish-target-hint" id="publish-target-hint"></small>
+      <div class="export-option">
+        <label class="toggle-row"><input type="checkbox" id="publish-plain-branding" data-plain-branding> <span>Hide Showround branding</span></label>
+      </div>
+      <p class="dialog-note" id="publish-size-note"></p>
+      <p class="publish-status" id="publish-status" role="status" hidden></p>
+      <div class="publish-result" id="publish-result" hidden>
+        <label>Link to share<input id="publish-link" readonly spellcheck="false"></label>
+        <label>Embed code<textarea id="publish-embed" rows="3" readonly spellcheck="false"></textarea></label>
+        <div class="publish-result-actions">
+          <button class="text-button" type="button" id="copy-publish-link">Copy link</button>
+          <button class="text-button" type="button" id="copy-publish-embed">Copy embed code</button>
+          <a class="text-button" id="open-publish-link" target="_blank" rel="noopener">Open tour</a>
+        </div>
+      </div>
+      <details class="published-tours" id="published-tours">
+        <summary>Published tours <span id="published-count"></span></summary>
+        <div id="published-list"></div>
+        <button class="text-button" type="button" id="change-publish-key">Use a different publishing key</button>
+      </details>
+      <div class="dialog-actions">
+        <button class="button secondary" value="cancel">Close</button>
+        <button class="button primary" id="confirm-publish" type="button">Publish</button>
       </div>
     </form>
   </dialog>
@@ -950,6 +991,7 @@ function startNewTour() {
   state.showRefs = false
   state.plainBranding = false
   state.retiredRefs = []
+  state.publishedId = null
   $('#project-name').value = state.projectName
   $('#settings-dialog').close()
   showEmptyStage()
@@ -1806,6 +1848,8 @@ async function applyImportedTour(file) {
     state.showRefs = tour.showRefs
     state.plainBranding = tour.branding === 'minimal'
     state.retiredRefs = tour.retiredRefs
+    // An imported tour is a different tour from the one that was published.
+    state.publishedId = null
     ensureRefs()
     $('#project-name').value = state.projectName
 
@@ -1841,6 +1885,28 @@ function requestImport(file) {
 // Both exports are the same kind of zip and both can be published or imported
 // again. A backup carries the media exactly as it was added. A compressed
 // export carries smaller copies of the photos, at the size chosen.
+// The top of tour.json: everything about the tour that is not a scene. Shared
+// by exporting and publishing so the two cannot drift apart.
+function tourManifest(scenes, compressed) {
+  // Ink is resolved here rather than in the player, so a published tour does
+  // not have to carry the contrast maths just to draw two discs.
+  return {
+    version: 2,
+    name: state.projectName,
+    theme: {
+      hotspot: { background: state.theme.hotspot, ink: inkFor(state.theme.hotspot) },
+      info: { background: state.theme.info, ink: inkFor(state.theme.info) },
+    },
+    entrySceneId: entrySceneId(),
+    ...(state.entryView ? { entryView: state.entryView } : {}),
+    ...(compressed ? { compressed } : {}),
+    ...(state.showRefs ? { showRefs: true } : {}),
+    ...(state.plainBranding ? { branding: 'minimal' } : {}),
+    ...(state.retiredRefs.length ? { retiredRefs: state.retiredRefs } : {}),
+    scenes,
+  }
+}
+
 async function exportTour(size = null) {
   if (!state.scenes.length) {
     notify('Add scenes before exporting')
@@ -1879,23 +1945,7 @@ async function exportTour(size = null) {
     // made of reduced photos, so the marker travels with it.
     const compressed = reduced ? { maxWidth: size.maxWidth, quality: size.quality } : state.compressed
 
-    // Ink is resolved here rather than in the player, so a published tour does
-    // not have to carry the contrast maths just to draw two discs.
-    const manifest = {
-      version: 2,
-      name: state.projectName,
-      theme: {
-        hotspot: { background: state.theme.hotspot, ink: inkFor(state.theme.hotspot) },
-        info: { background: state.theme.info, ink: inkFor(state.theme.info) },
-      },
-      entrySceneId: entrySceneId(),
-      ...(state.entryView ? { entryView: state.entryView } : {}),
-      ...(compressed ? { compressed } : {}),
-      ...(state.showRefs ? { showRefs: true } : {}),
-      ...(state.plainBranding ? { branding: 'minimal' } : {}),
-      ...(state.retiredRefs.length ? { retiredRefs: state.retiredRefs } : {}),
-      scenes: exportedScenes,
-    }
+    const manifest = tourManifest(exportedScenes, compressed)
 
     const iconPaths = Object.fromEntries(Object.entries(pinIcons).map(([name, icon]) => [name, icon.path]))
     zip.file('index.html', state.plainBranding ? withPlainBranding(playerHtml) : playerHtml)
@@ -1925,6 +1975,192 @@ async function exportTour(size = null) {
     buttons.forEach((button) => { button.disabled = false })
     busy.innerHTML = idleLabel
   }
+}
+
+// ---- Publishing to the hosting server (see src/publish.js and /server) ----
+
+let publishedTours = []
+let publishing = false
+
+const publishKey = () => $('#publish-key').value.trim() || storedKey()
+
+function setPublishStatus(message, problem = false) {
+  const status = $('#publish-status')
+  status.hidden = !message
+  status.textContent = message
+  status.classList.toggle('problem', problem)
+}
+
+function showPublishKeyField(show) {
+  $('#publish-key-field').hidden = !show
+  if (show) $('#publish-key').focus()
+}
+
+function publishedDate(value) {
+  const date = new Date(value)
+  // With the time, because two tours published on one day can share a name.
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function embedCodeFor(tour) {
+  return `<iframe src="${escapeAttr(tour.embedUrl)}" title="${escapeAttr(tour.name || 'Virtual tour')}" width="100%" height="600" style="border:0;border-radius:12px;max-width:100%" loading="lazy" allowfullscreen></iframe>`
+}
+
+function updatePublishTarget() {
+  const replacing = publishedTours.find((tour) => tour.id === $('#publish-target').value)
+  $('#publish-target-hint').textContent = replacing
+    ? `Replaces what is at that tour's link. The link stays the same, so anywhere it is already shared or embedded shows the new version.`
+    : 'Gets a link of its own.'
+  $('#confirm-publish').textContent = replacing ? 'Publish update' : 'Publish'
+}
+
+function renderPublishedTours() {
+  const target = $('#publish-target')
+  const wanted = publishedTours.some((tour) => tour.id === target.value) ? target.value
+    : publishedTours.some((tour) => tour.id === state.publishedId) ? state.publishedId : ''
+  target.innerHTML = '<option value="">A new tour</option>' + publishedTours.map((tour) => (
+    `<option value="${escapeAttr(tour.id)}">Update: ${escapeHtml(tour.name)} (${escapeHtml(publishedDate(tour.updatedAt))})</option>`
+  )).join('')
+  target.value = wanted
+  updatePublishTarget()
+
+  $('#published-count').textContent = publishedTours.length ? `(${publishedTours.length})` : ''
+  $('#published-list').innerHTML = publishedTours.length ? publishedTours.map((tour) => `
+    <div class="published-tour">
+      <div>
+        <strong>${escapeHtml(tour.name)}</strong>
+        <small>${plural(tour.scenes, 'scene')} · ${formatBytes(tour.bytes)} · updated ${escapeHtml(publishedDate(tour.updatedAt))}</small>
+      </div>
+      <button class="text-button" type="button" data-copy-tour="${escapeAttr(tour.id)}">Copy link</button>
+      <button class="text-button" type="button" data-delete-tour="${escapeAttr(tour.id)}">Delete</button>
+    </div>`).join('') : '<p class="published-empty">Nothing published yet.</p>'
+}
+
+// A key the server turned down is forgotten, so the field comes back.
+function publishProblem(error) {
+  if (error.status === 401) {
+    rememberKey('')
+    showPublishKeyField(true)
+  }
+  setPublishStatus(error.message, true)
+}
+
+async function refreshPublishedTours() {
+  const key = publishKey()
+  if (!key) {
+    publishedTours = []
+    renderPublishedTours()
+    return
+  }
+  try {
+    publishedTours = await listTours(key)
+    rememberKey(key)
+    $('#publish-key').value = ''
+    $('#publish-key-field').hidden = true
+    if ($('#publish-status').classList.contains('problem')) setPublishStatus('')
+  } catch (error) {
+    publishedTours = []
+    publishProblem(error)
+  }
+  renderPublishedTours()
+}
+
+function openPublishDialog() {
+  if (!state.scenes.length) {
+    notify('Add scenes before publishing')
+    return
+  }
+  syncBrandingToggles()
+  const videos = state.scenes.filter((scene) => !isPhotoScene(scene))
+  $('#publish-size-note').textContent = videos.length
+    ? `Hosted tours are photos only for now. Remove the ${videos.length === 1 ? 'video scene' : `${videos.length} video scenes`} to publish this tour, or export it and host it yourself.`
+    : `Photos are published at the ${exportSizes[state.exportSize].label} size, ${exportSizes[state.exportSize].maxWidth} pixels wide. Choose the size under Compress and export.`
+  $('#confirm-publish').disabled = Boolean(videos.length) || publishing
+  $('#publish-result').hidden = true
+  if (!publishing) setPublishStatus('')
+  $('#publish-dialog').showModal()
+  showPublishKeyField(!storedKey())
+  refreshPublishedTours()
+}
+
+async function runPublish() {
+  if (publishing) return
+  const key = publishKey()
+  if (!key) {
+    showPublishKeyField(true)
+    setPublishStatus('Enter your publishing key.', true)
+    return
+  }
+
+  publishing = true
+  const button = $('#confirm-publish')
+  button.disabled = true
+  $('#publish-result').hidden = true
+  setPublishStatus('Preparing photos…')
+  const size = exportSizes[state.exportSize]
+  const scenes = [...state.scenes]
+  try {
+    const manifest = tourManifest(scenes.map(({ id, ref, hideFromMenu, viewLimit, kind, name, fileName, hotspots }) => ({
+      id, ...(ref ? { ref } : {}), ...(hideFromMenu ? { hideFromMenu: true } : {}), ...(viewLimit ? { viewLimit } : {}), kind, name, fileName, duration: 0, hotspots,
+    })), null)
+    const tour = await publishTour({
+      key,
+      manifest,
+      tourId: $('#publish-target').value || null,
+      async photoFor(sceneId) {
+        const scene = scenes.find((item) => item.id === sceneId)
+        const photo = scene && await republishedPhoto(scene.file, size)
+        if (!photo) throw new Error(`${scene?.name || 'A scene'} could not be read as a photo, so the tour was not published.`)
+        return photo
+      },
+      onProgress(sent, total) {
+        setPublishStatus(sent < total ? `Uploading photo ${sent + 1} of ${total}…` : 'Finishing…')
+      },
+    })
+    rememberKey(key)
+    state.publishedId = tour.id
+    $('#publish-link').value = tour.url
+    $('#publish-embed').value = embedCodeFor(tour)
+    $('#open-publish-link').href = tour.url
+    $('#publish-result').hidden = false
+    setPublishStatus(`Published. ${plural(tour.scenes, 'scene')}, ${formatBytes(tour.bytes)}.`)
+    notify('Tour published')
+    await refreshPublishedTours()
+  } catch (error) {
+    publishProblem(error)
+  } finally {
+    publishing = false
+    button.disabled = false
+  }
+}
+
+async function copyText(text, done) {
+  try {
+    await navigator.clipboard.writeText(text)
+    notify(done)
+  } catch {
+    notify('Copying was blocked. Select the text and copy it by hand.')
+  }
+}
+
+function requestDeletePublished(id) {
+  const tour = publishedTours.find((item) => item.id === id)
+  if (!tour) return
+  askConfirm({
+    title: `Delete the published "${tour.name}"?`,
+    copy: 'Its link and any embeds of it will stop working straight away. The tour in this editor is not affected.',
+    action: 'Delete published tour',
+    async onConfirm() {
+      try {
+        await deleteTour(publishKey(), id)
+        if (state.publishedId === id) state.publishedId = null
+        notify('Published tour deleted')
+      } catch (error) {
+        publishProblem(error)
+      }
+      refreshPublishedTours()
+    },
+  })
 }
 
 function openCompressDialog() {
@@ -2007,6 +2243,7 @@ function projectSnapshot() {
     showRefs: state.showRefs,
     plainBranding: state.plainBranding,
     retiredRefs: state.retiredRefs,
+    publishedId: state.publishedId,
     activeSceneId: state.activeSceneId,
     scenes: state.scenes.map(({ id, ref, hideFromMenu, viewLimit, kind, name, fileName, thumbnail, duration, hotspots }) => (
       { id, ref, hideFromMenu: hideFromMenu === true, viewLimit: viewLimit || null, kind, name, fileName, thumbnail, duration, hotspots }
@@ -2083,6 +2320,7 @@ async function restoreProject() {
       state.showRefs = project.showRefs === true
       state.plainBranding = project.plainBranding === true
       state.retiredRefs = refsFrom(project.retiredRefs)
+      state.publishedId = typeof project.publishedId === 'string' ? project.publishedId : null
       ensureRefs()
       $('#project-name').value = state.projectName
       renderScenes()
@@ -2161,6 +2399,20 @@ function bindEvents() {
   $('#project-name').addEventListener('input', (event) => { state.projectName = event.target.value })
   $('#backup-tour').addEventListener('click', () => exportTour())
   $('#compress-tour').addEventListener('click', openCompressDialog)
+  $('#publish-tour').addEventListener('click', openPublishDialog)
+  $('#confirm-publish').addEventListener('click', runPublish)
+  $('#publish-target').addEventListener('change', updatePublishTarget)
+  $('#publish-key').addEventListener('change', refreshPublishedTours)
+  $('#change-publish-key').addEventListener('click', () => showPublishKeyField(true))
+  $('#copy-publish-link').addEventListener('click', () => copyText($('#publish-link').value, 'Link copied'))
+  $('#copy-publish-embed').addEventListener('click', () => copyText($('#publish-embed').value, 'Embed code copied'))
+  $('#published-list').addEventListener('click', (event) => {
+    const copy = event.target.closest('[data-copy-tour]')
+    const tour = copy && publishedTours.find((item) => item.id === copy.dataset.copyTour)
+    if (tour) return copyText(tour.url, 'Link copied')
+    const remove = event.target.closest('[data-delete-tour]')
+    if (remove) requestDeletePublished(remove.dataset.deleteTour)
+  })
   $('#size-choices').addEventListener('click', (event) => {
     const choice = event.target.closest('[data-size]')
     if (!choice) return
