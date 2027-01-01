@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <title>Showround accounts</title>
+    <link rel="stylesheet" href="../src/landing.css" />
+    <link rel="stylesheet" href="../src/admin.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand-group">
+        <a class="brand" href="../" aria-label="Showround home">
+          <span class="brand-mark">
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+              <g transform="rotate(-15 20 20)">
+                <path d="M29.83 13.12A12 12 0 1 0 20 32" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" />
+                <path d="M19.5 26.3 27.6 32 19.5 37.7Z" fill="currentColor" />
+              </g>
+              <circle cx="20" cy="20" r="3.6" fill="currentColor" />
+            </svg>
+          </span>
+          <span class="brand-lockup">
+            <span class="brand-name">SHOW<span>ROUND</span></span>
+            <span class="brand-endorsement">Accounts</span>
+          </span>
+        </a>
+      </div>
+      <span class="signed-in" id="signed-in" hidden></span>
+      <button class="button ghost" type="button" id="sign-out" hidden>Sign out</button>
+      <a class="button primary" href="../app/">Open the editor</a>
+    </header>
+    <main id="admin" class="admin"><p class="quiet">Loading…</p></main>
+    <dialog id="confirm">
+      <form method="dialog">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-copy"></p>
+        <div class="dialog-actions">
+          <button class="button ghost" value="cancel">Cancel</button>
+          <button class="button danger" value="confirm" id="confirm-action"></button>
+        </div>
+      </form>
+    </dialog>
+    <p class="toast" id="toast" role="status" hidden></p>
+    <script type="module" src="../src/admin.js"></script>
+  </body>
+</html>

@@ -8,7 +8,7 @@ import { defaultTheme, inkFor, normalizeHex, pinStyle, presetColors, themeFrom }
 import { compressedFrom, parseTourZip, refFrom, refsFrom, viewFrom, viewLimitFrom } from './tour-format.js'
 import { deleteMedia, loadProject, putMedia, saveProject } from './project-store.js'
 import { compressPhoto, exportSizes, formatBytes, jpegNameFor, republishedPhoto } from './compress-photo.js'
-import { addAccount, changeAccount, deleteTour, fetchAccount, listAccounts, listTours, publishEnabled, publishTour, requestSignInLink, signInWithLink, signOut, storedSession } from './publish.js'
+import { deleteTour, fetchAccount, listTours, publishEnabled, publishTour, requestSignInLink, signInWithLink, signOut, storedSession } from './publish.js'
 import { buttonCode, buttonStyles, cardCode, defaultShare, shareOptions, teaserAddress, teaserCode } from './share-code.js'
 import { cardShapes, renderTourCards, renderTourStrip } from './tour-card.js'
 import { currentRelease, releases } from './changelog.js'
@@ -382,6 +382,7 @@ document.querySelector('#app').innerHTML = `
       </div>
       <div class="account-line" id="publish-account" hidden>
         <span id="account-summary"></span>
+        <a class="text-button" id="manage-accounts" href="../admin/" target="_blank" rel="noopener" hidden>Accounts</a>
         <button class="text-button" type="button" id="sign-out">Sign out</button>
       </div>
       <div id="publish-fields">
@@ -426,16 +427,6 @@ document.querySelector('#app').innerHTML = `
       <details class="published-tours" id="published-tours">
         <summary>Published tours <span id="published-count"></span></summary>
         <div id="published-list"></div>
-      </details>
-      <details class="published-tours" id="accounts-panel" hidden>
-        <summary>Accounts <span id="accounts-count"></span></summary>
-        <div id="accounts-list"></div>
-        <div class="account-add">
-          <input id="account-email" type="email" placeholder="Email address" aria-label="Email address of the new account" spellcheck="false">
-          <select id="account-plan" aria-label="Plan for the new account"></select>
-          <button class="text-button" type="button" id="add-account">Add</button>
-        </div>
-        <small class="field-hint">Adding an account sends nothing. Tell the person to open Publish here and ask for a sign-in link with that address.</small>
       </details>
       <div class="dialog-actions">
         <button class="button secondary" value="cancel">Close</button>
@@ -2041,7 +2032,6 @@ let publishing = false
 
 // The account signed in on this browser, or null.
 let account = null
-let accounts = { users: [], plans: [] }
 
 function setPublishStatus(message, problem = false) {
   const status = $('#publish-status')
@@ -2059,7 +2049,7 @@ function renderAccount() {
   $('#publish-account').hidden = !signedIn
   $('#publish-fields').hidden = !signedIn
   $('#published-tours').hidden = !signedIn
-  $('#accounts-panel').hidden = !account?.owner
+  $('#manage-accounts').hidden = !account?.owner
   $('#confirm-publish').hidden = !signedIn
   if (!signedIn) {
     $('#publish-result').hidden = true
@@ -2126,42 +2116,6 @@ async function signInFromLink() {
   } catch (error) {
     notify(error.message)
   }
-}
-
-function renderAccounts() {
-  const planOptions = (chosen) => accounts.plans.map((plan) => `<option value="${escapeAttr(plan.key)}" ${plan.key === chosen ? 'selected' : ''}>${escapeHtml(plan.label)}</option>`).join('')
-  $('#accounts-count').textContent = accounts.users.length ? `(${accounts.users.length})` : ''
-  $('#account-plan').innerHTML = planOptions($('#account-plan').value || 'starter')
-  $('#accounts-list').innerHTML = accounts.users.map((user) => `
-    <div class="published-tour account-row ${user.disabled ? 'disabled' : ''}">
-      <div>
-        <strong>${escapeHtml(user.email)}</strong>
-        <small>${plural(user.tours, 'tour')}${user.lastSeenAt ? ` · last signed in ${escapeHtml(shortDate(user.lastSeenAt))}` : ' · has not signed in yet'}${user.disabled ? ' · switched off' : ''}</small>
-      </div>
-      ${user.plan === 'owner' ? '<small>Owner</small><span></span>' : `
-        <select data-account-plan="${escapeAttr(user.id)}" aria-label="Plan for ${escapeAttr(user.email)}">${planOptions(user.plan)}</select>
-        <button class="text-button" type="button" data-account-switch="${escapeAttr(user.id)}">${user.disabled ? 'Switch on' : 'Switch off'}</button>`}
-    </div>`).join('')
-}
-
-async function refreshAccounts() {
-  if (!account?.owner) return
-  try {
-    accounts = await listAccounts()
-  } catch (error) {
-    setPublishStatus(error.message, true)
-  }
-  renderAccounts()
-}
-
-async function changeAccounts(work, done) {
-  try {
-    await work()
-    notify(done)
-  } catch (error) {
-    setPublishStatus(error.message, true)
-  }
-  refreshAccounts()
 }
 
 function publishedDate(value) {
@@ -2236,7 +2190,6 @@ async function refreshPublishedTours() {
   }
   renderPublishedTours()
   renderAccount()
-  refreshAccounts()
 }
 
 function openPublishDialog() {
@@ -2667,43 +2620,17 @@ function bindEvents() {
   $('#confirm-publish').addEventListener('click', runPublish)
   $('#publish-target').addEventListener('change', updatePublishTarget)
   $('#send-signin-link').addEventListener('click', sendSignInLink)
-  // Enter in these fields would otherwise close the dialog.
-  for (const [field, button] of [['#signin-email', '#send-signin-link'], ['#account-email', '#add-account']]) {
-    $(field).addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter') return
-      event.preventDefault()
-      $(button).click()
-    })
-  }
+  // Enter in this field would otherwise close the dialog.
+  $('#signin-email').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    $('#send-signin-link').click()
+  })
   $('#sign-out').addEventListener('click', async () => {
     await signOut()
     setPublishStatus('')
     notify('Signed out')
     refreshPublishedTours()
-  })
-  $('#add-account').addEventListener('click', () => {
-    const email = $('#account-email').value.trim()
-    if (!email) return
-    changeAccounts(async () => {
-      await addAccount(email, $('#account-plan').value)
-      $('#account-email').value = ''
-    }, 'Account added')
-  })
-  $('#accounts-list').addEventListener('change', (event) => {
-    const id = event.target.dataset.accountPlan
-    if (id) changeAccounts(() => changeAccount(id, { plan: event.target.value }), 'Plan changed')
-  })
-  $('#accounts-list').addEventListener('click', (event) => {
-    const id = event.target.closest('[data-account-switch]')?.dataset.accountSwitch
-    const user = accounts.users.find((item) => item.id === id)
-    if (!user) return
-    if (user.disabled) return changeAccounts(() => changeAccount(id, { disabled: false }), 'Account switched on')
-    askConfirm({
-      title: `Switch off ${user.email}?`,
-      copy: 'They are signed out at once and cannot sign in or publish. Their published tours stay online until you delete them.',
-      action: 'Switch off account',
-      onConfirm: () => changeAccounts(() => changeAccount(id, { disabled: true }), 'Account switched off'),
-    })
   })
   $('#copy-publish-link').addEventListener('click', () => copyText($('#publish-link').value, 'Link copied'))
   $('#copy-share-code').addEventListener('click', () => copyText($('#share-code').value, 'Code copied'))

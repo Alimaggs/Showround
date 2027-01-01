@@ -64,13 +64,15 @@ export function createAccounts({ db, mail, config, log = console }) {
 
   const trialEnd = () => new Date(Date.now() + TRIAL_DAYS * DAY)
 
-  async function sendLink(user) {
+  async function sendLink(user, page) {
     const token = newToken()
     await db.addLoginLink(hashOf(token), user.id, new Date(Date.now() + LINK_LIFE))
     // After the #, so the token is never sent to the server that serves the
     // editor and never appears in its logs. The editor reads it and hands it
     // straight to this server.
-    const link = `${config.editorUrl}#signin=${token}`
+    // The admin page is the only other place a link may open. The choice is
+    // one of two fixed addresses, never one the request supplies.
+    const link = `${page === 'admin' ? config.adminUrl : config.editorUrl}#signin=${token}`
     await mail.send({
       to: user.email,
       subject: 'Your Showround sign-in link',
@@ -90,7 +92,7 @@ export function createAccounts({ db, mail, config, log = console }) {
       await db.clearExpired()
     },
 
-    async requestLink(value, address) {
+    async requestLink(value, address, page) {
       limit('link', address, config.limits.linkRequests, 60 * MINUTE)
       const email = emailFrom(value)
       if (!email) throw new Refused('Enter the email address of your Showround account.')
@@ -102,7 +104,7 @@ export function createAccounts({ db, mail, config, log = console }) {
       if (!user || user.disabled) return
       if (await db.recentLoginLinks(user.id, new Date(Date.now() - 60 * MINUTE)) >= 5) return
       try {
-        await sendLink(user)
+        await sendLink(user, page)
       } catch (error) {
         log.error(error)
         throw new Refused('The sign-in email could not be sent just now. Try again in a few minutes.', 502)
@@ -135,14 +137,32 @@ export function createAccounts({ db, mail, config, log = console }) {
       if (header.startsWith('Bearer ')) await db.endSession(hashOf(header.slice(7)))
     },
 
-    // Adds an account, by the owner. The person is emailed nothing until they
-    // ask for a sign-in link themselves.
-    async invite(value, plan) {
+    // Adds an account, by the owner. With sendEmail the person is sent a note
+    // saying how to sign in. It carries no sign-in link: they ask for one
+    // themselves, so a forwarded or intercepted invitation signs nobody in.
+    // The account is made even if the note cannot be sent.
+    async invite(value, plan, sendEmail = false) {
       const email = emailFrom(value)
       if (!email) throw new Refused('That is not an email address.')
       if (!GIVEN_PLANS.includes(plan)) throw new Refused('Choose a plan for the account.')
       if (await db.userByEmail(email)) throw new Refused('That address already has an account.', 409)
-      return db.ensureUser(email, plan, null)
+      const user = await db.ensureUser(email, plan, null)
+      if (!sendEmail) return { user, emailed: false }
+      const allowance = PLANS[plan]
+      const what = `${allowance.label}: ${allowance.tours === 1 ? 'one hosted tour' : `${allowance.tours} hosted tours`}${allowance.scenes ? `, up to ${allowance.scenes} scenes` : ''}${plan === 'trial' ? `, for ${TRIAL_DAYS} days from when you first sign in` : ''}.`
+      const steps = ['Open the editor and build your tour from 360° photos.', 'Click Publish and enter this email address.', 'Open the sign-in link you are emailed. There is no password.']
+      try {
+        await mail.send({
+          to: email,
+          subject: 'Your Showround account is ready',
+          text: `You have a Showround account for hosting 360° tours.\n\n${what}\n\n${steps.map((step, index) => `${index + 1}. ${step}`).join('\n')}\n\n${config.editorUrl}\n`,
+          html: `<p>You have a Showround account for hosting 360° tours.</p><p>${escapeHtml(what)}</p><ol>${steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol><p><a href="${escapeHtml(config.editorUrl)}">Open the Showround editor</a></p>`,
+        })
+        return { user, emailed: true }
+      } catch (error) {
+        log.error(error)
+        return { user, emailed: false, emailProblem: 'The account was added, but the invitation email could not be sent.' }
+      }
     },
 
     async change(id, { plan, disabled }) {

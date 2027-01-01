@@ -63,7 +63,8 @@ const sending = (method, body) => ({ method, headers: { 'Content-Type': 'applica
 
 // Asks for a sign-in link to be emailed. The server says the same thing
 // whether or not the address has an account.
-export const requestSignInLink = (email) => call('/auth/request', sending('POST', { email }))
+// page 'admin' makes the link open the admin page in place of the editor.
+export const requestSignInLink = (email, page) => call('/auth/request', sending('POST', { email, ...(page ? { page } : {}) }))
 
 // Exchanges the token from an emailed link for a session.
 export async function signInWithLink(token) {
@@ -82,7 +83,9 @@ export const fetchAccount = async () => (await call('/account')).account
 // ---- Other people's accounts, for the owner ----
 
 export const listAccounts = () => call('/admin/users')
-export const addAccount = (email, plan) => call('/admin/users', sending('POST', { email, plan }))
+export const addAccount = (email, plan, sendEmail = false) => call('/admin/users', sending('POST', { email, plan, sendEmail }))
+export const listAccountTours = async (id) => (await call(`/admin/users/${id}/tours`)).tours
+export const deleteAccountTour = (tourId) => call(`/admin/tours/${tourId}`, { method: 'DELETE' })
 export const changeAccount = (id, changes) => call(`/admin/users/${id}`, sending('PATCH', changes))
 
 // ---- Tours ----

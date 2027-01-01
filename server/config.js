@@ -66,6 +66,8 @@ export function loadConfig(env = process.env) {
     // The editor's address, which a sign-in link opens. By default the app
     // page of the first allowed origin.
     editorUrl: '',
+    // The owner's admin page, beside the editor.
+    adminUrl: '',
 
     limits: {
       manifestBytes: 512 * 1024,
@@ -78,6 +80,8 @@ export function loadConfig(env = process.env) {
   }
 
   config.editorUrl = String(env.EDITOR_URL || '').trim() || (config.allowedOrigins[0] ? `${config.allowedOrigins[0]}/app/` : '')
+
+  config.adminUrl = config.editorUrl.replace(/app\/?$/, '') + 'admin/'
 
   const problems = []
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.ownerEmail)) problems.push('OWNER_EMAIL must be the email address of the owner')

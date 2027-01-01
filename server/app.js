@@ -332,6 +332,31 @@ export function createApp({ config, storage, db, mail, log = console }) {
     sendJson(response, 200, { tours })
   }
 
+  // One person's tours, for the owner. The owner's own list also holds the
+  // tours from before there were accounts.
+  async function toursOfAccount(request, response, accountId) {
+    const account = typeof accountId === 'string' && /^[0-9a-f-]{36}$/.test(accountId) ? await db.userById(accountId) : null
+    if (!account) throw new Refused('That account could not be found.', 404)
+    const ids = account.plan === 'owner' ? await storage.folders('tours/') : await db.toursOf(account.id)
+    const tours = []
+    for (const id of ids) {
+      if (!TOUR_ID.test(id)) continue
+      const meta = await readJson(metaKey(id))
+      if (meta && await owns(account, id)) tours.push({ ...meta, ...tourUrls(request, id, meta) })
+    }
+    tours.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    sendJson(response, 200, { tours })
+  }
+
+  // Deletes anyone's tour, for the owner.
+  async function deleteAnyTour(response, id) {
+    if (typeof id !== 'string' || !TOUR_ID.test(id) || !(await readJson(metaKey(id)))) throw new Refused('That tour could not be found.', 404)
+    await storage.removeAll(`tours/${id}/`)
+    await db.removeTour(id)
+    liveCache.delete(id)
+    sendJson(response, 200, { deleted: id })
+  }
+
   async function deleteTour(response, id, user) {
     if (!TOUR_ID.test(id) || !(await readJson(metaKey(id))) || !(await owns(user, id))) throw new Refused('That tour could not be found.', 404)
     await storage.removeAll(`tours/${id}/`)
@@ -363,7 +388,8 @@ export function createApp({ config, storage, db, mail, log = console }) {
     // Signing in, which is all that can be done without an account.
     if (resource === 'auth' && parts.length === 2 && method === 'POST') {
       if (id === 'request') {
-        await accounts.requestLink((await jsonOf(request))?.email, addressOf(request))
+        const input = await jsonOf(request)
+        await accounts.requestLink(input?.email, addressOf(request), input?.page)
         // The same words whether or not that address has an account.
         return sendJson(response, 200, { sent: true })
       }
@@ -390,17 +416,19 @@ export function createApp({ config, storage, db, mail, log = console }) {
     // Other people's accounts, for the owner alone. Anyone else is told the
     // same as for an address that does not exist.
     if (resource === 'admin' && user.plan === 'owner' && id === 'users') {
-      const plans = GIVEN_PLANS.map((key) => ({ key, label: PLANS[key].label }))
+      const plans = GIVEN_PLANS.map((key) => ({ key, label: PLANS[key].label, tours: PLANS[key].tours }))
       if (parts.length === 2 && method === 'GET') return sendJson(response, 200, { users: await db.listUsers(), plans })
       if (parts.length === 2 && method === 'POST') {
         const input = await jsonOf(request)
-        return sendJson(response, 201, { user: await accounts.invite(input?.email, input?.plan) })
+        return sendJson(response, 201, await accounts.invite(input?.email, input?.plan, input?.sendEmail === true))
       }
+      if (parts.length === 4 && version === 'tours' && method === 'GET') return toursOfAccount(request, response, uploads)
       if (parts.length === 3 && method === 'PATCH') {
         const input = await jsonOf(request)
         return sendJson(response, 200, { user: await accounts.change(uploads, { plan: input?.plan, disabled: input?.disabled }) })
       }
     }
+    if (resource === 'admin' && user.plan === 'owner' && id === 'tours' && parts.length === 3 && method === 'DELETE') return deleteAnyTour(response, uploads)
     throw new Refused('Not found.', 404)
   }
 

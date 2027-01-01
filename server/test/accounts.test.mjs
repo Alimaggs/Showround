@@ -226,3 +226,46 @@ test('with sign-up open, a new address gets a trial', async () => {
     await new Promise((resolve) => open.close(resolve))
   }
 })
+
+test('the owner sees and deletes a customer\'s tours, and nobody else can', async () => {
+  const user = await invite('client@example.com', 'studio')
+  const client = await site.signIn('client@example.com')
+  const tour = await (await publish(client, tourOf())).json()
+
+  assert.equal((await site.call(`/admin/users/${user.id}/tours`, { session: client })).status, 404)
+  assert.equal((await site.call(`/admin/tours/${tour.id}`, { method: 'DELETE', session: client })).status, 404)
+
+  const listed = await (await site.call(`/admin/users/${user.id}/tours`, { session: owner })).json()
+  assert.deepEqual(listed.tours.map((item) => item.id), [tour.id])
+  assert.equal(listed.tours[0].url, tour.url)
+  assert.equal((await site.call('/admin/users/00000000-0000-0000-0000-000000000000/tours', { session: owner })).status, 404)
+
+  assert.equal((await site.call(`/admin/tours/${tour.id}`, { method: 'DELETE', session: owner })).status, 200)
+  assert.equal((await fetch(tour.url)).status, 404, 'the tour is gone for visitors')
+  assert.deepEqual((await (await site.call('/tours', { session: client })).json()).tours, [])
+  assert.equal((await (await site.call('/account', { session: client })).json()).account.tours, 0, 'and no longer counts against their plan')
+})
+
+test('an invitation email explains how to sign in, and carries no link that signs anyone in', async () => {
+  const before = site.mailbox.length
+  const quiet = await (await site.call('/admin/users', { method: 'POST', session: owner, body: { email: 'quiet@example.com', plan: 'starter' } })).json()
+  assert.equal(quiet.emailed, false)
+  assert.equal(site.mailbox.length, before)
+
+  const answer = await (await site.call('/admin/users', { method: 'POST', session: owner, body: { email: 'invited@example.com', plan: 'trial', sendEmail: true } })).json()
+  assert.equal(answer.emailed, true)
+  const message = site.mailbox.at(-1)
+  assert.equal(message.to, 'invited@example.com')
+  assert.match(message.text, /one hosted tour, up to 5 scenes, for 14 days/)
+  assert.ok(!message.text.includes('#signin=') && !message.html.includes('#signin='))
+})
+
+test('a sign-in link asked for from the admin page opens the admin page', async () => {
+  // Any account may ask; what the admin page then shows is up to the server.
+  await invite('viaadmin@example.com', 'starter')
+  await site.call('/auth/request', { method: 'POST', body: { email: 'viaadmin@example.com', page: 'admin' } })
+  assert.match(site.mailbox.at(-1).text, /http:\/\/localhost:5173\/admin\/#signin=/)
+  await invite('elsewhere@example.com', 'starter')
+  await site.call('/auth/request', { method: 'POST', body: { email: 'elsewhere@example.com', page: 'https://evil.example/' } })
+  assert.match(site.mailbox.at(-1).text, /http:\/\/localhost:5173\/app\/#signin=/, 'any other value is ignored')
+})

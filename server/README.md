@@ -39,9 +39,16 @@ says so.
   editor's Publish dialog and is sent a link. Opening it signs that browser in
   for 30 days. A link works once, and for 20 minutes.
 - **The owner** is the address in `OWNER_EMAIL`. That account has no limits
-  and sees an **Accounts** section in the Publish dialog, where it adds
-  people, changes their plan and switches accounts off. Switching an account
-  off signs it out everywhere; its published tours stay up until deleted.
+  and manages everyone else from the admin page, `/admin/` beside the editor
+  (`admin/index.html`, `src/admin.js`): adding people, changing their plan,
+  switching accounts off, and opening or deleting any account's published
+  tours. Switching an account off signs it out everywhere; its published
+  tours stay up until deleted. The page is only a view: every request it
+  makes is checked by the server, which answers anyone but the owner as if
+  the address did not exist.
+- **Adding an account can email the person** how to sign in. That email has
+  no sign-in link in it, so a forwarded invitation signs nobody in: they ask
+  for a link themselves.
 - **Sign-up is by invitation** unless `SIGNUP_OPEN=1`, which gives anyone who
   asks for a link an account on the free trial.
 - **Plans** limit what an account can host:
