@@ -6,11 +6,14 @@
 // Keys are stored in exported tours, so an existing key must never be renamed
 // or removed: scripts/check-compat.mjs fails if one that has shipped goes
 // missing. New icons can be added anywhere. The order here is the order of the
-// picker, grouped loosely into rows of eight: getting about, things worth a
-// look, rooms, facilities, and outside.
+// picker, grouped loosely: getting about, things worth a look, rooms,
+// facilities, and outside.
 
 export const pinIcons = {
-  arrow: { label: 'Arrow', path: '<path d="M4 12h15M13 6l6 6-6 6"/>' },
+  arrow: { label: 'Arrow right', path: '<path d="M4 12h15M13 6l6 6-6 6"/>' },
+  arrowLeft: { label: 'Arrow left', path: '<path d="M20 12H5M11 6l-6 6 6 6"/>' },
+  arrowUp: { label: 'Arrow up', path: '<path d="M12 20V5M6 11l6-6 6 6"/>' },
+  arrowDown: { label: 'Arrow down', path: '<path d="M12 4v15M6 13l6 6 6-6"/>' },
   door: { label: 'Door', path: '<path d="M7 21V4h10v17M4 21h16M13.6 12.4h.01"/>' },
   stairs: { label: 'Stairs', path: '<path d="M4 20h4v-4h4v-4h4v-4h4"/>' },
   lift: { label: 'Lift', path: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="m9 9.5 3-3 3 3M9 14.5l3 3 3-3"/>' },
@@ -36,6 +39,9 @@ export const pinIcons = {
   coffee: { label: 'Café', path: '<path d="M4 9.5h12.5v5a5 5 0 0 1-5 5h-2.5a5 5 0 0 1-5-5z"/><path d="M16.5 11h1.3a2.5 2.5 0 0 1 0 5h-1.6"/><path d="M8 3.2c-.9 1 .9 1.7 0 2.8M12 3.2c-.9 1 .9 1.7 0 2.8"/>' },
   tv: { label: 'TV', path: '<rect x="3" y="6.5" width="18" height="11.5" rx="1.5"/><path d="m8.5 2.8 3.5 3.5 3.5-3.5M8.5 21h7"/>' },
   monitor: { label: 'Computer', path: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8.5 20.5h7M12 16v4.5"/>' },
+  desk: { label: 'Reception / office desk', path: '<path d="M2.5 8h19M4.5 8v12M19.5 8v12M12.5 8v8.5h7M12.5 12.2h7M15.5 10.1h1M15.5 14.3h1"/>' },
+  classroom: { label: 'Classroom board', path: '<rect x="3.5" y="4" width="17" height="11" rx="1"/><path d="M9.5 15 8 20.5M14.5 15l1.5 5.5M7 8h6.5M7 11h4"/>' },
+  school: { label: 'School / learning', path: '<path d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.6v4.4c1.5 1.4 3.4 2 5.5 2s4-.6 5.5-2v-4.4M21.5 9.5v5"/>' },
 
   bath: { label: 'Bathroom', path: '<path d="M12 3.2c0 0 6.2 6.6 6.2 10.6a6.2 6.2 0 0 1-12.4 0C5.8 9.8 12 3.2 12 3.2z"/>' },
   toilet: { label: 'Toilet', path: '<path d="M6 3h5v8H6z"/><path d="M4 11h16c0 3.3-2.7 6-6 6h-2.5l.9 4H8.2l.9-4.4C6.1 16 4 13.8 4 11z"/>' },

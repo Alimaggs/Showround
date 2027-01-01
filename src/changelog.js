@@ -7,6 +7,16 @@
 
 export const releases = [
   {
+    version: '0.16.0',
+    date: '2027-01-01',
+    title: 'More icons for pins',
+    notes: [
+      'Arrows now come in all four directions: up, down, left and right.',
+      'New icons for a reception or office desk, a classroom board and a school cap.',
+      'Search the icon picker for "arrow", "office", "reception", "classroom" or "school" to find them.',
+    ],
+  },
+  {
     version: '0.15.0',
     date: '2027-01-01',
     title: 'Limit how far visitors can turn',

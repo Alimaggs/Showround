@@ -258,7 +258,7 @@ kbd { font: inherit; color: #bbc6c1; margin-left: 8px; }
 .inspector-empty.has-scene > span { display: none; }
 .inspector-empty.has-scene p { max-width: none; }
 .interaction-index { width: 100%; max-height: 220px; display: flex; flex-direction: column; gap: 6px; margin-top: 14px; overflow-y: auto; }
-.interaction-index-row { display: grid; grid-template-columns: minmax(0, 1fr) 34px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+.interaction-index-row { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 34px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
 .interaction-index-row:hover { border-color: #bde4e8; }
 .interaction-index-row.selected { border-color: var(--aqua); box-shadow: 0 0 0 2px var(--ice); }
 .interaction-index-edit { min-width: 0; display: grid; grid-template-columns: 30px minmax(0, 1fr) 14px; align-items: center; gap: 9px; padding: 9px; border: 0; background: #fff; text-align: left; cursor: pointer; }
