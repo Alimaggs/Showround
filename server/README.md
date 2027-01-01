@@ -105,5 +105,6 @@ on the `TOURS_ORIGIN` host only, for when the two are given separate domains.
 - **Tours are unlisted, not private.** Anyone with the link can open one.
 - **Deleting a tour removes its files** from the bucket straight away.
 
-Not yet checked against a real Sevalla bucket: `test/bucket.test.mjs` runs the
-bucket code against a stand-in on the same machine.
+`test/bucket.test.mjs` runs the bucket code against a stand-in on the same
+machine. Publishing to a real Sevalla bucket was checked by hand on 1 January
+2027, when the server first went live at `tours.showround.app`.
